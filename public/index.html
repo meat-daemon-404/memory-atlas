@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Memory Atlas — Local-First Footprint Lake &amp; Scoped MCP</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Editorial Sidebar -->
+    <aside class="sidebar" aria-label="Workspace navigation">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+            <rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M7 16V8l5 5 5-5v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">Memory Atlas</span>
+          <span class="brand-sub">Local-first lake · Read-only MCP</span>
+        </div>
+      </div>
+
+      <section class="side-group">
+        <div class="side-label-row">
+          <span class="side-label">Privacy Scope</span>
+          <span id="hidden-pill" class="micro-badge">0 hidden</span>
+        </div>
+        <div id="scope-switcher" class="scope-list" role="radiogroup" aria-label="Active privacy scope"></div>
+      </section>
+
+      <section class="side-group">
+        <span class="side-label">Views</span>
+        <nav class="nav-list" aria-label="Views">
+          <button class="nav-item active" data-view="explorer" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+            <span>Atlas Explorer</span>
+            <span id="nav-count-docs" class="nav-count">0</span>
+          </button>
+          <button class="nav-item" data-view="timeline" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.8 1.6"/></svg>
+            <span>Timeline</span>
+          </button>
+          <button class="nav-item" data-view="graph" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 10.9 15.7 7.1M8.3 13.1l7.4 3.8"/></svg>
+            <span>Knowledge Graph</span>
+          </button>
+          <button class="nav-item" data-view="mcp" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 8 4 12l4 4M16 8l4 4-4 4M13.5 6l-3 12"/></svg>
+            <span>MCP Simulator</span>
+          </button>
+          <button class="nav-item" data-view="audit" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 5 6v5c0 4.5 3 8.5 7 10 4-1.5 7-5.5 7-10V6z"/><path d="m9.5 12 1.8 1.8 3.5-3.6"/></svg>
+            <span>Audit Trail</span>
+            <span id="nav-count-audit" class="nav-count">0</span>
+          </button>
+          <button class="nav-item" data-view="ingest" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Add Note</span>
+          </button>
+        </nav>
+      </section>
+
+      <section class="side-group">
+        <span class="side-label">Source Types</span>
+        <div id="source-filters" class="filter-list"></div>
+      </section>
+
+      <section class="side-group side-tags-wrap">
+        <div class="side-label-row">
+          <span class="side-label">Top Tags</span>
+          <button id="clear-tag-btn" class="link-btn hidden" type="button">Reset</button>
+        </div>
+        <div id="tag-cloud" class="tag-cloud"></div>
+      </section>
+
+      <div class="sidebar-footer">
+        <div class="local-indicator">
+          <span class="status-dot"></span>
+          <span>100% Offline · 0 CDNs</span>
+        </div>
+        <button id="theme-toggle" class="icon-btn" type="button" title="Toggle light/dark theme" aria-label="Toggle theme">
+          <svg id="theme-icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Editorial Content -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="search-input" type="search" placeholder='Search footprint… try "privacy scope" or #bm25 ( / )' autocomplete="off">
+          <button id="search-clear" class="search-clear hidden" type="button" aria-label="Clear search">Clear</button>
+        </div>
+        <div class="topbar-actions">
+          <label class="toggle-chip" title="Automatically redact API keys, tokens, emails, and phones">
+            <input id="scrub-toggle" type="checkbox" checked>
+            <span>Secret Scrubber</span>
+          </label>
+          <span id="active-scope-banner" class="scope-badge scope-work">work</span>
+          <button id="btn-open-ingest" class="btn btn-primary" type="button">+ Add Note</button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <!-- Explorer View -->
+        <section id="view-explorer" class="view active">
+          <div class="editorial-header">
+            <div>
+              <p class="eyebrow">PERSONAL DIGITAL FOOTPRINT LAKE</p>
+              <h1>Your calm, privacy-scoped memory.</h1>
+            </div>
+            <div class="header-callout">
+              <span class="callout-dot"></span>
+              <span id="callout-text">Showing scoped records at <strong>work</strong> ceiling with secret scrubbing enabled.</span>
+            </div>
+          </div>
+
+          <div id="stat-strip" class="stat-strip"></div>
+
+          <div class="explorer-split">
+            <div class="results-column">
+              <div class="panel-head">
+                <span id="results-summary" class="panel-title">Recent &amp; ranked chunks</span>
+                <span id="results-meta" class="panel-sub">BM25 + Recency + Tag boost</span>
+              </div>
+              <div id="results-list" class="results-list"></div>
+            </div>
+
+            <article id="reader-pane" class="reader-pane" aria-live="polite">
+              <div class="reader-empty">Select a footprint chunk to read its editorial view, properties, citations, and backlinks.</div>
+            </article>
+          </div>
+        </section>
+
+        <!-- Timeline View -->
+        <section id="view-timeline" class="view">
+          <div class="view-header">
+            <div>
+              <p class="eyebrow">CHRONOLOGICAL FOOTPRINT</p>
+              <h2>Timeline</h2>
+            </div>
+            <span id="timeline-meta" class="panel-sub"></span>
+          </div>
+          <div id="timeline-feed" class="timeline-feed"></div>
+        </section>
+
+        <!-- Knowledge Graph View -->
+        <section id="view-graph" class="view">
+          <div class="view-header">
+            <div>
+              <p class="eyebrow">BACKLINKS &amp; CLUSTERS</p>
+              <h2>Knowledge Graph</h2>
+            </div>
+            <div class="graph-controls">
+              <span id="graph-meta" class="panel-sub"></span>
+              <button id="graph-zoom-out" class="btn btn-secondary btn-sm" type="button">−</button>
+              <button id="graph-zoom-reset" class="btn btn-secondary btn-sm" type="button">Reset</button>
+              <button id="graph-zoom-in" class="btn btn-secondary btn-sm" type="button">+</button>
+            </div>
+          </div>
+          <div class="graph-layout">
+            <div class="graph-canvas-wrap">
+              <svg id="graph-svg" viewBox="0 0 920 520" role="img" aria-label="Knowledge cluster and backlink graph"></svg>
+              <div id="graph-legend" class="graph-legend"></div>
+            </div>
+            <aside id="graph-inspector" class="card graph-inspector">
+              <h3 class="inspector-title">Select a node</h3>
+              <p class="muted-copy">Click any document node to inspect its cluster, scope boundary, and live backlinks.</p>
+            </aside>
+          </div>
+        </section>
+
+        <!-- MCP Simulator View -->
+        <section id="view-mcp" class="view">
+          <div class="view-header">
+            <div>
+              <p class="eyebrow">STDIO JSON-RPC 2.0 BOUNDARY</p>
+              <h2>MCP Query Simulator</h2>
+            </div>
+            <span class="scope-badge scope-public">Read-only · Scrubbed</span>
+          </div>
+
+          <div class="mcp-presets">
+            <span class="preset-label">Try scenario:</span>
+            <button class="btn btn-secondary btn-sm" data-preset="safe-search" type="button">Safe project search</button>
+            <button class="btn btn-secondary btn-sm" data-preset="escalation-deny" type="button">Attempt personal leak (deny)</button>
+            <button class="btn btn-secondary btn-sm" data-preset="restricted-scrub" type="button">Vault secret (scrubbed)</button>
+            <button class="btn btn-secondary btn-sm" data-preset="scoped-stats" type="button">Scoped stats</button>
+            <button class="btn btn-secondary btn-sm" data-preset="list-sources" type="button">List sources</button>
+          </div>
+
+          <div class="mcp-grid">
+            <div class="card mcp-composer">
+              <div class="form-row">
+                <label class="field-label" for="mcp-token">Caller Token (Max Scope Ceiling)</label>
+                <select id="mcp-token" class="select-input"></select>
+              </div>
+              <div class="form-row">
+                <label class="field-label" for="mcp-tool">MCP Tool</label>
+                <select id="mcp-tool" class="select-input"></select>
+              </div>
+              <div class="form-row">
+                <label class="field-label" for="mcp-args">Arguments (JSON)</label>
+                <textarea id="mcp-args" class="code-textarea" rows="8" spellcheck="false"></textarea>
+              </div>
+              <div class="mcp-actions">
+                <button id="mcp-run-btn" class="btn btn-primary" type="button">Run JSON-RPC Call</button>
+                <span id="mcp-status-pill" class="micro-badge">Ready</span>
+              </div>
+            </div>
+
+            <div class="card mcp-output">
+              <div class="panel-head">
+                <span class="panel-title">JSON-RPC 2.0 Response</span>
+                <span id="mcp-telemetry" class="panel-sub">No calls yet</span>
+              </div>
+              <pre id="mcp-response" class="code-output">{
+  "hint": "Choose a scenario above or edit arguments, then click Run JSON-RPC Call."
+}</pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- Audit Trail View -->
+        <section id="view-audit" class="view">
+          <div class="view-header">
+            <div>
+              <p class="eyebrow">LOCAL ACCESS TELEMETRY</p>
+              <h2>Audit Trail</h2>
+            </div>
+            <div class="tab-pills" id="audit-filter">
+              <button class="pill-tab active" data-decision="" type="button">All</button>
+              <button class="pill-tab" data-decision="allow" type="button">Allow</button>
+              <button class="pill-tab" data-decision="deny" type="button">Deny</button>
+            </div>
+          </div>
+          <div class="table-card">
+            <table class="comparison-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Client</th>
+                  <th>Tool</th>
+                  <th>Ceiling → Req</th>
+                  <th>Target</th>
+                  <th>Decision</th>
+                  <th>Results</th>
+                  <th>Redacted</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Add Note / Local Ingest View -->
+        <section id="view-ingest" class="view">
+          <div class="view-header">
+            <div>
+              <p class="eyebrow">LOCAL INGESTION</p>
+              <h2>Add Note to Lake</h2>
+            </div>
+          </div>
+          <div class="card ingest-card">
+            <div class="ingest-row-2">
+              <div class="form-row">
+                <label class="field-label" for="ingest-title">Title</label>
+                <input id="ingest-title" class="text-input" type="text" placeholder="e.g. Weekend Architecture Sketch">
+              </div>
+              <div class="form-row">
+                <label class="field-label" for="ingest-filename">Filename</label>
+                <input id="ingest-filename" class="text-input" type="text" placeholder="notes/weekend-sketch.md">
+              </div>
+            </div>
+            <div class="ingest-row-3">
+              <div class="form-row">
+                <label class="field-label" for="ingest-type">Source Type</label>
+                <select id="ingest-type" class="select-input">
+                  <option value="auto">Auto-detect</option>
+                  <option value="markdown">Markdown</option>
+                  <option value="git">Git Log</option>
+                  <option value="code">Code Summary</option>
+                  <option value="transcript">Transcript</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label class="field-label" for="ingest-scope">Privacy Scope</label>
+                <select id="ingest-scope" class="select-input">
+                  <option value="public">public</option>
+                  <option value="project" selected>project</option>
+                  <option value="work">work</option>
+                  <option value="personal">personal</option>
+                  <option value="restricted">restricted</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label class="field-label" for="ingest-tags">Tags (comma-separated)</label>
+                <input id="ingest-tags" class="text-input" type="text" placeholder="design, local-first, notes">
+              </div>
+            </div>
+            <div class="form-row">
+              <label class="field-label" for="ingest-text">Content (Markdown, Git log, Code, or JSONL transcript — supports [[Wikilinks]] &amp; #tags)</label>
+              <textarea id="ingest-text" class="code-textarea ingest-textarea" rows="10" placeholder="# Idea&#10;&#10;Connects with [[Memory Atlas Manifesto]] and #local-first.&#10;Try pasting a fake key like sk-demo-00001111222233334444 to test automatic secret detection."></textarea>
+            </div>
+            <div class="ingest-actions">
+              <button id="ingest-submit" class="btn btn-primary" type="button">Ingest into Local Lake</button>
+              <span id="ingest-feedback" class="panel-sub"></span>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+# Memory Atlas
+
+**100% local-first personal digital footprint lake & privacy-scoped read-only MCP memory.**
+
+Pure Node.js 20/24 ESM + vanilla HTML/CSS/JS. **Zero external npm dependencies. Zero external CDNs. Zero cloud sync.**
+
+![Memory Atlas Explorer](docs/screenshot-explorer.png)
+
+## Why Memory Atlas?
+
+Coding agents and meeting assistants constantly ask for personal context — notes, Git history, architecture specs, and meeting minutes — yet handing them raw filesystem access leaks private journals, credentials, and emails.
+
+Memory Atlas puts a **calm, content-addressed local lake** and a **default-deny privacy-scoped MCP boundary** in front of your personal digital footprint:
+
+- **Multi-Source Local Ingestor (`src/core/ingestor.js`)** — indexes Markdown notes (with frontmatter, `#tags`, `[[wikilinks]]`, and entities), Git commit logs, code/text summaries, and JSONL/Markdown meeting & agent transcripts using deterministic SHA-256 content addressing.
+- **Zero-Dependency BM25 Search Engine (`src/core/index.js`)** — Okapi BM25 (`k1=1.5, b=0.75`) with CJK bigram tokenization, `"quoted phrase"` boosts, `#tag` filters, recency decay, and time-range queries — computing IDF strictly over the caller's authorized slice so restricted term frequencies never leak.
+- **Privacy-Scoped Access Control & Secret Scrubber (`src/core/privacy.js`)** — monotonic 5-tier scopes (`public < project < work < personal < restricted`) with default-deny policy, escalation rejection (`SCOPE_DENIED`), automatic secret promotion, and regex redaction of API keys, GitHub/AWS/Slack tokens, JWTs, Bearer tokens, secret assignments, emails, and phones (without mangling ISO dates or commit hashes).
+- **Read-Only Stdio JSON-RPC 2.0 MCP Server (`src/core/mcp_server.js`)** — exposes 5 strictly read-only tools (`memory_search`, `memory_get_chunk`, `memory_timeline`, `memory_list_sources`, `memory_stats`), supports both newline-delimited JSON and `Content-Length` framing, always enforces secret scrubbing, and records every query into `audit.jsonl`.
+- **Notion-Styled Atlas Explorer UI (`public/`)** — warm editorial Light default + harmonious Dark toggle, instant scope switcher (`public` / `project` / `work` / `personal` / `restricted`), BM25 result cards, document reader with citation copy & backlinks, timeline feed, interactive SVG knowledge graph, live MCP query simulator, audit trail table, and local note ingestion.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  MD["Markdown Notes"] --> ING["Content-Addressed Ingestor (SHA-256)"]
+  GIT["Git Commit Logs"] --> ING
+  CODE["Code / Text"] --> ING
+  TR["Meeting / Agent JSONL"] --> ING
+  ING --> LAKE["Local Memory Lake (lake.json)"]
+  LAKE --> BM25["BM25 + Recency + Tag Boost"]
+  BM25 --> PRIV["Default-Deny Scope Gate & Secret Scrubber"]
+  PRIV --> MCP["Read-Only Stdio MCP Server (JSON-RPC 2.0)"]
+  PRIV --> UI["Notion-Styled Atlas Explorer (127.0.0.1:4318)"]
+  MCP --> AUD["Local Audit Trail (audit.jsonl)"]
+  UI --> AUD
+```
+
+## Quick Start
+
+```bash
+# Requires Node.js >= 20 (zero npm install needed!)
+node src/cli.js demo --reset
+node src/cli.js serve
+# Open http://127.0.0.1:4318
+```
+
+Run the test suite:
+
+```bash
+node --test test/*.test.js
+```
+
+## CLI Usage
+
+```bash
+# Seed or reset the built-in synthetic demo lake (zero real secrets)
+node src/cli.js demo [--data-dir ./data] [--reset]
+
+# Ingest local files, folders, or a Git repository's commit log
+node src/cli.js ingest ./notes --scope project
+node src/cli.js ingest ./my-repo --git-log --git-limit 40 --scope project --tags repo
+
+# Search locally with privacy scope enforcement
+node src/cli.js search '"privacy scope"' --scope project
+node src/cli.js search "BM25" --scope work --type markdown --tag bm25 --json
+
+# Run the read-only stdio JSON-RPC 2.0 MCP server
+node src/cli.js mcp --scope project --client codex-cli
+
+# Launch the local Atlas Explorer UI
+node src/cli.js serve --port 4318 --host 127.0.0.1
+```
+
+## MCP Client Configuration
+
+Point any MCP-compatible coding agent to Memory Atlas with the narrowest scope token it needs:
+
+```json
+{
+  "mcpServers": {
+    "memory-atlas": {
+      "command": "node",
+      "args": [
+        "/path/to/memory-atlas/src/cli.js",
+        "mcp",
+        "--data-dir",
+        "/path/to/memory-atlas/data",
+        "--scope",
+        "project",
+        "--client",
+        "coding-agent"
+      ]
+    }
+  }
+}
+```
+
+### Exposed Read-Only Tools
+
+| Tool | Purpose |
+| :--- | :--- |
+| `memory_search` | BM25 + recency + tag-boost search with phrase hints and scrubbed snippets |
+| `memory_get_chunk` | Retrieve a single scrubbed chunk with citation string and scoped backlinks |
+| `memory_timeline` | Chronological footprint feed filtered by scope, type, and date range |
+| `memory_list_sources` | List accessible footprint sources only |
+| `memory_stats` | Scoped statistics without leaking higher-tier record counts |
+
+## Screenshots
+
+| Knowledge Graph | MCP Query Simulator (Default-Deny) | Dark Mode |
+| :---: | :---: | :---: |
+| ![Knowledge Graph](docs/screenshot-graph.png) | ![MCP Simulator](docs/screenshot-mcp.png) | ![Dark Mode](docs/screenshot-dark.png) |
+
+## Privacy & Security Guarantees
+
+1. **Default-Deny**: missing, empty, or invalid scopes fail closed. A caller bound to `project` cannot read `work`, `personal`, or `restricted` records across search, direct chunk fetches, timeline, sources, backlinks, or stats.
+2. **Escalation Rejection**: requesting `scope: "personal"` from a `project` MCP client returns `SCOPE_DENIED` (`isError: true`) and logs the attempt in `audit.jsonl`.
+3. **Mandatory MCP Redaction**: secret scrubbing cannot be disabled by external MCP callers. All built-in demo credentials use synthetic RFC 2606 / `DEMO` / `555-01xx` placeholders.
+4. **No External Network Calls**: the local explorer binds to `127.0.0.1` by default, loads zero external CDNs, and operates fully offline.
+
+## Design System
+
+Styled after Notion's warm editorial workspace aesthetic documented in [`DESIGN.md`](./DESIGN.md).
+
+## License
+
+[MIT](./LICENSE)

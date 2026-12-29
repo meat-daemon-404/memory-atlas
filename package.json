@@ -1,0 +1,31 @@
+{
+  "name": "memory-atlas",
+  "version": "1.0.0",
+  "description": "100% local-first personal digital footprint lake and privacy-scoped read-only MCP memory server with BM25 search and Notion-styled Atlas Explorer UI.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "memory-atlas": "./src/cli.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/cli.js serve",
+    "demo": "node src/cli.js demo --reset && node src/cli.js serve",
+    "mcp": "node src/cli.js mcp",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "mcp",
+    "local-first",
+    "bm25",
+    "privacy",
+    "memory",
+    "knowledge-graph",
+    "secret-scrubber",
+    "zero-dependency"
+  ],
+  "dependencies": {},
+  "devDependencies": {}
+}
