@@ -108,3 +108,15 @@ test('resolveLinks connects wikilinks across documents', () => {
   assert.equal(edges[0].sourceId, a.id);
   assert.equal(edges[0].targetId, b.id);
 });
+
+test('ingestText extracts CJK hashtags and ignores # comments inside fenced code blocks', () => {
+  const res = ingestText({
+    filename: 'notes/zh-fence.md',
+    scope: 'project',
+    text: `# 架构笔记\n这是关于 #架构设计 和 #性能优化 的笔记。\n\n\`\`\`python\n# not a heading\nx = 1\n\`\`\`\n\n收尾段落。`,
+  });
+  assert.equal(res.chunks.length, 1);
+  assert.equal(res.chunks[0].heading, '架构笔记');
+  assert.ok(res.source.tags.includes('架构设计'));
+  assert.ok(res.source.tags.includes('性能优化'));
+});

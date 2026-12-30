@@ -410,8 +410,10 @@ export class MemoryMcpServer {
    * Supports both newline-delimited JSON (MCP default) and Content-Length framing.
    */
   attachStreams(input = process.stdin, output = process.stdout) {
-    let buffer = '';
+    let buffer = Buffer.alloc(0);
     let framed = null;
+    const HEADER_SEP = Buffer.from('\r\n\r\n', 'ascii');
+    const CL_PREFIX = Buffer.from('Content-Length:', 'ascii');
 
     const writeMessage = (msg) => {
       if (!msg) return;
@@ -439,41 +441,42 @@ export class MemoryMcpServer {
     };
 
     const onData = (chunk) => {
-      buffer += chunk.toString('utf8');
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8');
+      buffer = buffer.length === 0 ? buf : Buffer.concat([buffer, buf]);
+
       while (buffer.length > 0) {
-        if (buffer.startsWith('Content-Length:')) {
+        if (buffer.length >= CL_PREFIX.length && buffer.subarray(0, CL_PREFIX.length).equals(CL_PREFIX)) {
           framed = true;
-          const sepIdx = buffer.indexOf('\r\n\r\n');
+          const sepIdx = buffer.indexOf(HEADER_SEP);
           if (sepIdx < 0) return;
-          const header = buffer.slice(0, sepIdx);
+          const header = buffer.subarray(0, sepIdx).toString('ascii');
           const match = header.match(/Content-Length:\s*(\d+)/i);
           if (!match) {
-            buffer = buffer.slice(sepIdx + 4);
+            buffer = buffer.subarray(sepIdx + 4);
             continue;
           }
           const len = Number(match[1]);
-          const start = sepIdx + 4;
-          const bodyBuf = Buffer.from(buffer.slice(start), 'utf8');
-          if (bodyBuf.length < len) return;
-          const body = bodyBuf.subarray(0, len).toString('utf8');
-          buffer = bodyBuf.subarray(len).toString('utf8');
+          const bodyStart = sepIdx + 4;
+          if (buffer.length < bodyStart + len) return;
+          const body = buffer.subarray(bodyStart, bodyStart + len).toString('utf8');
+          buffer = buffer.subarray(bodyStart + len);
           processText(body);
           continue;
         }
-        const nlIdx = buffer.indexOf('\n');
+        const nlIdx = buffer.indexOf(0x0a);
         if (nlIdx < 0) return;
         framed = false;
-        const line = buffer.slice(0, nlIdx);
-        buffer = buffer.slice(nlIdx + 1);
+        const line = buffer.subarray(0, nlIdx).toString('utf8');
+        buffer = buffer.subarray(nlIdx + 1);
         processText(line);
       }
     };
 
     input.on('data', onData);
     input.on('end', () => {
-      if (buffer.trim()) {
-        processText(buffer);
-        buffer = '';
+      if (buffer.length > 0) {
+        processText(buffer.toString('utf8'));
+        buffer = Buffer.alloc(0);
       }
     });
     return () => input.off('data', onData);

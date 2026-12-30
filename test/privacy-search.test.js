@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MemoryLake } from '../src/core/index.js';
+import { MemoryLake, bm25Search } from '../src/core/index.js';
 import { loadDemoLake } from '../src/core/demo_data.js';
 import { canAccess, scrubSecrets, authorizeScopeRequest } from '../src/core/privacy.js';
 
@@ -113,4 +113,22 @@ test('BM25 ranks quoted phrase hits and supports tag, sourceType, and CJK querie
   const dateHits = lake.search('', { callerScope: 'work', since: '2026-12-27', until: '2026-12-29' });
   assert.ok(dateHits.results.length >= 1);
   assert.ok(dateHits.results.every((r) => r.chunk.date >= '2026-12-27'));
+});
+
+test('scrubSecrets redacts URL credentials and BM25 handles malformed dates without NaN', () => {
+  const pg = scrubSecrets('DATABASE_URL=postgres://admin:supersecret99@localhost:5432/app');
+  assert.equal(pg.hasSecrets, true);
+  assert.doesNotMatch(pg.text, /supersecret99/);
+  assert.match(pg.text, /\[REDACTED:SECRET\]/);
+
+  const redis = scrubSecrets('redis://:myRedisPass42@127.0.0.1:6379/0');
+  assert.equal(redis.hasSecrets, true);
+  assert.doesNotMatch(redis.text, /myRedisPass42/);
+
+  const hits = bm25Search(
+    [{ id: 'bad1', title: 'Corrupt', heading: 'H', text: 'alpha beta gamma', date: 'not-a-date', tags: [], sourceType: 'markdown' }],
+    'alpha',
+  );
+  assert.equal(hits.length, 1);
+  assert.ok(Number.isFinite(hits[0].score));
 });

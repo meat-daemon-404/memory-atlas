@@ -78,5 +78,8 @@ test('HTTP API serves overview, search, scoped chunk denial, timeline, graph, in
 
     const audit = await fetch(`${baseUrl}/api/audit?decision=deny`).then((r) => r.json());
     assert.ok(audit.entries.length >= 1);
+
+    const badChunk = await fetch(`${baseUrl}/api/chunks/%E0%A4%A?scope=public`);
+    assert.equal(badChunk.status, 400);
   });
 });

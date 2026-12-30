@@ -153,7 +153,13 @@ export function createAtlasServer({ lake, publicDir = DEFAULT_PUBLIC_DIR } = {})
       }
 
       if (pathname.startsWith('/api/chunks/') && req.method === 'GET') {
-        const chunkId = decodeURIComponent(pathname.slice('/api/chunks/'.length));
+        let chunkId;
+        try {
+          chunkId = decodeURIComponent(pathname.slice('/api/chunks/'.length));
+        } catch {
+          sendJson(res, 400, { error: 'Malformed chunk ID encoding.' });
+          return;
+        }
         const callerScope = normalizeScope(sp.get('scope') || 'work');
         if (!callerScope) {
           sendJson(res, 403, { error: 'Invalid scope (default-deny).' });

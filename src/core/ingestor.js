@@ -65,7 +65,7 @@ export function extractTags(text, seedTags = []) {
     if (cleaned) set.add(cleaned);
   }
   const stripped = String(text || '').replace(/```[\s\S]*?```/g, ' ');
-  const matches = stripped.matchAll(/(?:^|[\s,(])#([a-zA-Z][\w/-]{1,31}|[\u4e00-\u9fff]{2,12})\b/g);
+  const matches = stripped.matchAll(/(?:^|[\s,(])#([a-zA-Z][\w/-]{1,31}|[\u4e00-\u9fff]{2,12})(?=$|[\s,.;:!?)）\]】、，。；：！？])/g);
   for (const m of matches) {
     const tag = m[1].toLowerCase();
     if (/^\d+$/.test(tag)) continue;
@@ -146,8 +146,9 @@ export function inferSourceType(filename, rawText = '') {
 }
 
 function splitLongBlock(text, maxChars = MAX_CHUNK_CHARS) {
+  const safeMax = Math.max(120, Number(maxChars) || MAX_CHUNK_CHARS);
   const cleaned = String(text || '').trim();
-  if (cleaned.length <= maxChars) return cleaned ? [cleaned] : [];
+  if (cleaned.length <= safeMax) return cleaned ? [cleaned] : [];
   const paragraphs = cleaned.split(/\n{2,}/);
   const out = [];
   let buf = '';
@@ -156,7 +157,7 @@ function splitLongBlock(text, maxChars = MAX_CHUNK_CHARS) {
     if (!p) continue;
     if (!buf) {
       buf = p;
-    } else if (buf.length + 2 + p.length <= maxChars) {
+    } else if (buf.length + 2 + p.length <= safeMax) {
       buf = `${buf}\n\n${p}`;
     } else {
       out.push(buf);
@@ -165,10 +166,10 @@ function splitLongBlock(text, maxChars = MAX_CHUNK_CHARS) {
   }
   if (buf) out.push(buf);
   return out.flatMap((block) => {
-    if (block.length <= maxChars) return [block];
+    if (block.length <= safeMax) return [block];
     const parts = [];
-    for (let i = 0; i < block.length; i += maxChars) {
-      parts.push(block.slice(i, i + maxChars).trim());
+    for (let i = 0; i < block.length; i += safeMax) {
+      parts.push(block.slice(i, i + safeMax).trim());
     }
     return parts;
   });
@@ -188,14 +189,30 @@ function chunkMarkdown(body, fallbackTitle) {
     buffer = [];
   };
 
+  let inFence = false;
+  let fenceChar = '';
   for (const line of lines) {
-    const headingMatch = line.match(/^(#{1,3})\s+(.+?)\s*$/);
-    if (headingMatch) {
-      flush();
-      currentHeading = headingMatch[2].trim();
-    } else {
+    const fenceMatch = line.match(/^(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      if (!inFence) {
+        inFence = true;
+        fenceChar = fenceMatch[1][0];
+      } else if (fenceMatch[1][0] === fenceChar) {
+        inFence = false;
+        fenceChar = '';
+      }
       buffer.push(line);
+      continue;
     }
+    if (!inFence) {
+      const headingMatch = line.match(/^(#{1,3})\s+(.+?)\s*$/);
+      if (headingMatch) {
+        flush();
+        currentHeading = headingMatch[2].trim();
+        continue;
+      }
+    }
+    buffer.push(line);
   }
   flush();
 

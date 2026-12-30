@@ -236,7 +236,8 @@ export function bm25Search(chunks, rawQuery, opts = {}) {
 
     if (bm25 === 0 && phraseBoost === 0 && tagBoost === 0) continue;
 
-    const ageDays = Math.max(0, (now - Date.parse(doc.chunk.date || now)) / 86400000);
+    const parsedMs = Date.parse(doc.chunk.date || '');
+    const ageDays = Number.isFinite(parsedMs) ? Math.max(0, (now - parsedMs) / 86400000) : 365;
     const recency = Math.exp(-ageDays / 90) * 0.45;
     const total = bm25 + titleBoost + tagBoost + phraseBoost + recency;
 
@@ -299,9 +300,18 @@ export class MemoryLake {
       chunks: Array.from(this.chunks.values()),
       edges: this.edges,
     };
-    const tmp = `${this.lakeFile}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), 'utf8');
-    fs.renameSync(tmp, this.lakeFile);
+    const tmp = `${this.lakeFile}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), 'utf8');
+      fs.renameSync(tmp, this.lakeFile);
+    } catch (err) {
+      try {
+        if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+      } catch {
+        // Ignore cleanup failure
+      }
+      throw err;
+    }
     this.updatedAt = payload.updatedAt;
     return true;
   }

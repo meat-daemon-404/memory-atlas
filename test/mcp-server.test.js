@@ -135,3 +135,39 @@ test('MCP stdio stream transport supports newline-delimited JSON and Content-Len
   assert.equal(parsed.id, 42);
   assert.deepEqual(parsed.result, {});
 });
+
+test('MCP stdio Content-Length framing survives split multi-byte UTF-8 chunks', async () => {
+  const lake = new MemoryLake({ autoLoad: false });
+  lake.ingestDocument({
+    filename: 'zh/memory.md',
+    scope: 'project',
+    text: '# 中文笔记\n测试 #记忆图谱 内容。',
+  });
+  const mcp = new MemoryMcpServer({ lake, maxScope: 'project' });
+  const input = new PassThrough();
+  const output = new PassThrough();
+  let outBuf = Buffer.alloc(0);
+  output.on('data', (c) => { outBuf = Buffer.concat([outBuf, c]); });
+  mcp.attachStreams(input, output);
+
+  const reqStr = JSON.stringify({
+    jsonrpc: '2.0',
+    id: 77,
+    method: 'tools/call',
+    params: { name: 'memory_search', arguments: { query: '中文笔记' } },
+  });
+  const frame = Buffer.from(`Content-Length: ${Buffer.byteLength(reqStr, 'utf8')}\r\n\r\n${reqStr}`, 'utf8');
+  const zhIdx = frame.indexOf(Buffer.from('中', 'utf8'));
+  input.write(frame.subarray(0, zhIdx + 1));
+  input.write(frame.subarray(zhIdx + 1));
+  await new Promise((r) => setTimeout(r, 30));
+
+  const respText = outBuf.toString('utf8');
+  assert.match(respText, /^Content-Length:/);
+  assert.ok(!respText.includes('\uFFFD'));
+  const jsonPart = respText.slice(respText.indexOf('\r\n\r\n') + 4);
+  const parsed = JSON.parse(jsonPart);
+  assert.equal(parsed.id, 77);
+  assert.equal(parsed.result.structuredContent.resultCount, 1);
+  assert.equal(parsed.result.structuredContent.results[0].title, '中文笔记');
+});

@@ -91,6 +91,11 @@ const SECRET_PATTERNS = Object.freeze([
     replacement: '$1[REDACTED:SECRET]$3',
   },
   {
+    type: 'URL_CREDENTIAL',
+    regex: /([a-z][a-z0-9+.-]*:\/\/[^:\s/@]*:)([^@\s/]{4,})(@)/gi,
+    replacement: '$1[REDACTED:SECRET]$3',
+  },
+  {
     type: 'EMAIL',
     regex: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g,
     replacement: '[REDACTED:EMAIL]',
@@ -114,6 +119,7 @@ const HIGH_RISK_SECRET_TYPES = new Set([
   'JWT',
   'BEARER_TOKEN',
   'SECRET_ASSIGNMENT',
+  'URL_CREDENTIAL',
 ]);
 
 /**
