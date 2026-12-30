@@ -14,8 +14,10 @@ import { MemoryLake } from './core/index.js';
 import { ingestPath } from './core/ingestor.js';
 import { loadDemoLake } from './core/demo_data.js';
 import { MemoryMcpServer } from './core/mcp_server.js';
+import { exportKnowledgeGraphSvg } from './core/graph_export.js';
 import { createAtlasServer } from './server.js';
 import { normalizeScope } from './core/privacy.js';
+import fs from 'node:fs';
 
 function parseArgs(argv) {
   const positionals = [];
@@ -51,7 +53,8 @@ function printHelp() {
 Usage:
   node src/cli.js demo   [--data-dir ./data] [--reset]
   node src/cli.js ingest <path> [--data-dir ./data] [--scope project] [--type auto|markdown|git|code|transcript] [--git-log] [--tags a,b]
-  node src/cli.js search <query> [--data-dir ./data] [--scope project] [--type ...] [--tag ...] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--limit 10] [--json]
+  node src/cli.js search <query> [--data-dir ./data] [--scope project] [--mode hybrid|bm25|recency] [--type ...] [--tag ...] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--limit 10] [--json]
+  node src/cli.js graph  [--data-dir ./data] [--scope project] [--theme light|dark] [--out knowledge-graph.svg] [--no-tags]
   node src/cli.js mcp    [--data-dir ./data] [--scope project] [--client cli-agent] [--allow-restricted]
   node src/cli.js serve  [--data-dir ./data] [--port 4318] [--host 127.0.0.1]
 `);
@@ -130,6 +133,7 @@ async function main() {
     const res = lake.search(query, {
       callerScope,
       allowRestricted: callerScope === 'restricted' || Boolean(flags['allow-restricted']),
+      mode: flags.mode ? String(flags.mode) : 'hybrid',
       scrub: flags['no-scrub'] ? false : true,
       sourceType: flags.type ? String(flags.type) : null,
       tag: flags.tag ? String(flags.tag) : null,
@@ -141,11 +145,36 @@ async function main() {
       console.log(JSON.stringify(res, null, 2));
       return;
     }
-    console.log(`Scope: ${callerScope} | Matches: ${res.results.length} | Hidden above scope: ${res.hiddenCount} | Redactions: ${res.redactionsApplied}`);
+    console.log(`Mode: ${res.mode} | Scope: ${callerScope} | Matches: ${res.results.length} | Hidden above scope: ${res.hiddenCount} | Redactions: ${res.redactionsApplied}`);
     for (const item of res.results) {
+      const b = item.scoreBreakdown || item.breakdown || {};
       console.log(`\n[${item.score.toFixed(2)}] ${item.chunk.title} · ${item.chunk.heading}`);
-      console.log(`  ${item.chunk.sourceType} | scope:${item.chunk.scope} | ${item.chunk.date.slice(0, 10)} | id:${item.chunk.id}`);
+      console.log(`  ${item.chunk.sourceType} | scope:${item.chunk.scope} | ${item.chunk.date.slice(0, 10)} | id:${item.chunk.id} | bm25=${b.bm25 ?? 0} cos=${b.tfidfCosine ?? 0} rec=${b.recency ?? 0}`);
       console.log(`  ${item.snippet}`);
+    }
+    return;
+  }
+
+  if (command === 'graph') {
+    ensureDemoIfEmpty(lake);
+    const callerScope = normalizeScope(String(flags.scope || 'project'));
+    if (!callerScope) {
+      console.error(`Error: invalid scope "${flags.scope}".`);
+      process.exit(1);
+    }
+    const svg = exportKnowledgeGraphSvg(lake, {
+      callerScope,
+      allowRestricted: callerScope === 'restricted' || Boolean(flags['allow-restricted']),
+      theme: flags.theme === 'dark' ? 'dark' : 'light',
+      includeTagEdges: !flags['no-tags'],
+    });
+    if (flags.out) {
+      const dest = path.resolve(String(flags.out));
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, svg, 'utf8');
+      console.log(`Exported offline SVG knowledge graph: ${dest} (${Buffer.byteLength(svg)} bytes)`);
+    } else {
+      process.stdout.write(svg);
     }
     return;
   }

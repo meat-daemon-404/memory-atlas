@@ -50,6 +50,12 @@ Run the test suite:
 node --test test/*.test.js
 ```
 
+## What's New in v2.0
+
+- **Hybrid Retrieval Ranker (`src/core/index.js`)**: Fuses normalized **Okapi BM25 + L2-normalized TF-IDF Cosine Similarity + exponential recency decay + title/tag/phrase boosts**, selectable via `--mode hybrid|bm25|recency` (CLI, HTTP `?mode=`, and MCP `memory_search`), returning explainable `scoreBreakdown` metrics while keeping all corpus statistics strictly scoped to authorized slices.
+- **Offline Zero-CDN SVG Knowledge Graph Exporter (`src/core/graph_export.js`)**: Deterministic Notion-styled concept association graph rendering explicit `[[wikilinks]]` (solid) and shared `#tag` affinities (dashed) in Light/Dark themes with strict privacy-scope filtering (`node src/cli.js graph --scope work --out artifacts/knowledge-graph.svg` and `GET /api/graph.svg`).
+- **Retrieval Benchmark (`scripts/bench_retrieval.mjs`)**: Run `npm run bench` to measure `P@3`, `R@5`, `MRR`, and latency across `hybrid`, `bm25`, and `recency`.
+
 ## CLI Usage
 
 ```bash
@@ -60,9 +66,15 @@ node src/cli.js demo [--data-dir ./data] [--reset]
 node src/cli.js ingest ./notes --scope project
 node src/cli.js ingest ./my-repo --git-log --git-limit 40 --scope project --tags repo
 
-# Search locally with privacy scope enforcement
-node src/cli.js search '"privacy scope"' --scope project
-node src/cli.js search "BM25" --scope work --type markdown --tag bm25 --json
+# Search locally with privacy scope enforcement and selectable ranker mode
+node src/cli.js search '"privacy scope"' --scope project --mode hybrid
+node src/cli.js search "BM25" --scope work --mode bm25 --type markdown --tag bm25 --json
+
+# Export an offline zero-CDN SVG concept graph scoped to caller tier
+node src/cli.js graph --scope work --theme light --out artifacts/knowledge-graph.svg
+
+# Run precision/recall/MRR retrieval benchmark
+npm run bench
 
 # Run the read-only stdio JSON-RPC 2.0 MCP server
 node src/cli.js mcp --scope project --client codex-cli

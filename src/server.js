@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEMO_TOKENS, normalizeScope, SCOPE_META, SCOPES } from './core/privacy.js';
 import { MemoryMcpServer, MCP_TOOLS } from './core/mcp_server.js';
+import { exportKnowledgeGraphSvg } from './core/graph_export.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PUBLIC_DIR = path.resolve(__dirname, '../public');
@@ -99,7 +100,7 @@ export function createAtlasServer({ lake, publicDir = DEFAULT_PUBLIC_DIR } = {})
         sendJson(res, 200, {
           ok: true,
           name: 'memory-atlas',
-          version: '1.0.0',
+          version: '2.0.0',
           readOnlyMcp: true,
           sources: lake.sources.size,
           chunks: lake.chunks.size,
@@ -142,6 +143,7 @@ export function createAtlasServer({ lake, publicDir = DEFAULT_PUBLIC_DIR } = {})
           callerScope,
           allowRestricted,
           scrub,
+          mode: sp.get('mode') || 'hybrid',
           sourceType: sp.get('type') || null,
           tag: sp.get('tag') || null,
           since: sp.get('since') || null,
@@ -198,6 +200,28 @@ export function createAtlasServer({ lake, publicDir = DEFAULT_PUBLIC_DIR } = {})
           limit: Math.min(100, Math.max(1, Number(sp.get('limit')) || 60)),
         });
         sendJson(res, 200, result);
+        return;
+      }
+
+      if (pathname === '/api/graph.svg' && req.method === 'GET') {
+        const callerScope = normalizeScope(sp.get('scope') || 'work');
+        if (!callerScope) {
+          sendJson(res, 403, { error: 'Invalid scope (default-deny).' });
+          return;
+        }
+        const allowRestricted = callerScope === 'restricted';
+        const svg = exportKnowledgeGraphSvg(lake, {
+          callerScope,
+          allowRestricted,
+          theme: sp.get('theme') === 'dark' ? 'dark' : 'light',
+          includeTagEdges: sp.get('tags') !== '0',
+        });
+        res.writeHead(200, {
+          'Content-Type': 'image/svg+xml; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(svg);
         return;
       }
 

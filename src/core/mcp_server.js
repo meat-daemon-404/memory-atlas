@@ -27,6 +27,7 @@ export const MCP_TOOLS = Object.freeze([
       type: 'object',
       properties: {
         query: { type: 'string', description: 'Search query (supports "quoted phrases" and #tag filters).' },
+        mode: { type: 'string', enum: ['hybrid', 'bm25', 'recency'], description: 'Ranking fusion mode (default hybrid).' },
         limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Maximum chunks to return (default 8).' },
         sourceType: { type: 'string', enum: ['all', 'markdown', 'git', 'code', 'transcript'], description: 'Filter by source type.' },
         tag: { type: 'string', description: 'Filter to chunks containing this tag.' },
@@ -169,6 +170,7 @@ export class MemoryMcpServer {
       }
       const res = this.lake.search(args.query, {
         ...scopeOpts,
+        mode: args.mode || 'hybrid',
         limit: Math.min(50, Math.max(1, Number(args.limit) || 8)),
         sourceType: args.sourceType || null,
         tag: args.tag || null,

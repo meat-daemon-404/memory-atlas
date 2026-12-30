@@ -117,8 +117,21 @@ function makeSnippet(text, queryTerms, phrases, maxLen = 220) {
   return `${prefix}${raw.slice(start, end).trim()}${suffix}`;
 }
 
+const MODE_WEIGHTS = Object.freeze({
+  hybrid: { bm25: 0.55, tfidfCosine: 2.8, recency: 0.55, titleBoost: 0.6, tagBoost: 0.85, phraseBoost: 2.1 },
+  bm25: { bm25: 1.0, tfidfCosine: 0.0, recency: 0.45, titleBoost: 0.65, tagBoost: 0.9, phraseBoost: 2.2 },
+  recency: { bm25: 0.18, tfidfCosine: 0.35, recency: 3.0, titleBoost: 0.25, tagBoost: 0.35, phraseBoost: 0.8 },
+});
+
+export function normalizeSearchMode(mode) {
+  const m = String(mode || 'hybrid').trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(MODE_WEIGHTS, m) ? m : 'hybrid';
+}
+
 /**
- * Pure Okapi BM25 scorer with recency decay, title boost, tag boost, and phrase hints.
+ * Pure hybrid ranker combining Okapi BM25, TF-IDF cosine similarity,
+ * exponential recency decay, title/tag boosts, and phrase hints.
+ * Modes: `hybrid` (default), `bm25`, `recency`.
  * Runs strictly over the caller-authorized chunk slice to prevent IDF/stat leakage.
  */
 export function bm25Search(chunks, rawQuery, opts = {}) {
@@ -127,12 +140,16 @@ export function bm25Search(chunks, rawQuery, opts = {}) {
     now = Date.now(),
     k1 = 1.5,
     b = 0.75,
+    mode = 'bm25',
     sourceType = null,
     tag = null,
     since = null,
     until = null,
     requirePhrase = false,
   } = opts;
+
+  const resolvedMode = normalizeSearchMode(mode);
+  const weights = MODE_WEIGHTS[resolvedMode];
 
   const parsed = parseQuery(rawQuery);
   const sinceMs = since && !Number.isNaN(Date.parse(since)) ? Date.parse(since) : null;
@@ -165,12 +182,24 @@ export function bm25Search(chunks, rawQuery, opts = {}) {
   if (!parsed.allTerms.length && !parsed.phrases.length) {
     return candidates
       .map((chunk) => {
-        const ageDays = Math.max(0, (now - Date.parse(chunk.date || now)) / 86400000);
+        const parsedMs = Date.parse(chunk.date || '');
+        const ageDays = Number.isFinite(parsedMs) ? Math.max(0, (now - parsedMs) / 86400000) : 365;
         const recency = Math.exp(-ageDays / 90);
+        const breakdown = {
+          mode: resolvedMode,
+          bm25: 0,
+          tfidfCosine: 0,
+          recency: Number(recency.toFixed(3)),
+          tagBoost: 0,
+          phraseBoost: 0,
+          titleBoost: 0,
+          finalScore: Number(recency.toFixed(4)),
+        };
         return {
           chunk,
           score: Number(recency.toFixed(4)),
-          breakdown: { bm25: 0, recency: Number(recency.toFixed(3)), tagBoost: 0, phraseBoost: 0, titleBoost: 0 },
+          breakdown,
+          scoreBreakdown: breakdown,
           matchedTerms: [],
           snippet: makeSnippet(chunk.text, [], []),
         };
@@ -206,12 +235,38 @@ export function bm25Search(chunks, rawQuery, opts = {}) {
     df.set(term, count);
   }
 
+  // Precompute smoothed TF-IDF query vector for cosine similarity
+  const queryIdf = new Map();
+  let qNormSq = 0;
+  for (const term of parsed.allTerms) {
+    const docFreq = df.get(term) || 0;
+    const idf = Math.log(1 + (N + 1) / (docFreq + 1));
+    queryIdf.set(term, idf);
+    qNormSq += idf * idf;
+  }
+  const qNorm = Math.sqrt(qNormSq) || 1;
+
+  // Precompute raw document TF-IDF L2 norms across authorized corpus terms
+  const docNorms = new Map();
+  for (const doc of docs) {
+    let normSq = 0;
+    for (const [term, freq] of doc.tf.entries()) {
+      if (freq <= 0) continue;
+      const wTf = 1 + Math.log(freq);
+      const idf = queryIdf.get(term) ?? Math.log(1 + (N + 1) / 2);
+      const w = wTf * idf;
+      normSq += w * w;
+    }
+    docNorms.set(doc, Math.sqrt(normSq) || 1);
+  }
+
   const results = [];
   for (const doc of docs) {
-    let bm25 = 0;
-    let titleBoost = 0;
-    let tagBoost = 0;
-    let phraseBoost = 0;
+    let bm25Raw = 0;
+    let dot = 0;
+    let titleHits = 0;
+    let tagHits = 0;
+    let phraseHits = 0;
     const matchedTerms = [];
 
     for (const term of parsed.allTerms) {
@@ -221,36 +276,58 @@ export function bm25Search(chunks, rawQuery, opts = {}) {
         const docFreq = df.get(term) || 0;
         const idf = Math.log(1 + (N - docFreq + 0.5) / (docFreq + 0.5));
         const denom = freq + k1 * (1 - b + (b * doc.len) / Math.max(1, avgdl));
-        bm25 += idf * ((freq * (k1 + 1)) / denom);
-        if (doc.titleSet.has(term)) titleBoost += 0.65;
+        bm25Raw += idf * ((freq * (k1 + 1)) / denom);
+
+        const qWeight = queryIdf.get(term) || 0;
+        const dWeight = (1 + Math.log(freq)) * qWeight;
+        dot += qWeight * dWeight;
+
+        if (doc.titleSet.has(term)) titleHits += 1;
       }
-      if (doc.tagSet.has(term)) tagBoost += 0.9;
+      if (doc.tagSet.has(term)) tagHits += 1;
     }
 
     const haystack = `${doc.chunk.title} ${doc.chunk.heading} ${doc.chunk.text}`.toLowerCase();
     for (const phrase of parsed.phrases) {
       if (haystack.includes(phrase)) {
-        phraseBoost += 2.2;
+        phraseHits += 1;
       }
     }
 
-    if (bm25 === 0 && phraseBoost === 0 && tagBoost === 0) continue;
+    if (bm25Raw === 0 && phraseHits === 0 && tagHits === 0) continue;
 
+    const tfidfCosine = dot / (qNorm * (docNorms.get(doc) || 1));
     const parsedMs = Date.parse(doc.chunk.date || '');
     const ageDays = Number.isFinite(parsedMs) ? Math.max(0, (now - parsedMs) / 86400000) : 365;
-    const recency = Math.exp(-ageDays / 90) * 0.45;
-    const total = bm25 + titleBoost + tagBoost + phraseBoost + recency;
+    const recencyRaw = Math.exp(-ageDays / 90);
+
+    const bm25Contrib = bm25Raw * weights.bm25;
+    const cosineContrib = tfidfCosine * weights.tfidfCosine;
+    const titleContrib = titleHits * weights.titleBoost;
+    const tagContrib = tagHits * weights.tagBoost;
+    const phraseContrib = phraseHits * weights.phraseBoost;
+    const recencyContrib = recencyRaw * weights.recency;
+
+    const total = bm25Contrib + cosineContrib + titleContrib + tagContrib + phraseContrib + recencyContrib;
+
+    const scoreBreakdown = {
+      mode: resolvedMode,
+      bm25: Number(bm25Contrib.toFixed(3)),
+      tfidfCosine: Number(tfidfCosine.toFixed(4)),
+      cosineWeighted: Number(cosineContrib.toFixed(3)),
+      titleBoost: Number(titleContrib.toFixed(3)),
+      tagBoost: Number(tagContrib.toFixed(3)),
+      phraseBoost: Number(phraseContrib.toFixed(3)),
+      recency: Number(recencyContrib.toFixed(3)),
+      weights,
+      finalScore: Number(total.toFixed(4)),
+    };
 
     results.push({
       chunk: doc.chunk,
       score: Number(total.toFixed(4)),
-      breakdown: {
-        bm25: Number(bm25.toFixed(3)),
-        titleBoost: Number(titleBoost.toFixed(3)),
-        tagBoost: Number(tagBoost.toFixed(3)),
-        phraseBoost: Number(phraseBoost.toFixed(3)),
-        recency: Number(recency.toFixed(3)),
-      },
+      breakdown: scoreBreakdown,
+      scoreBreakdown,
       matchedTerms: Array.from(new Set(matchedTerms)),
       snippet: makeSnippet(doc.chunk.text, matchedTerms, parsed.phrases),
     });
@@ -361,7 +438,8 @@ export class MemoryLake {
     const { visible, hiddenCount } = filterChunksByScope(this.getAllChunks(), callerScope, {
       allowRestricted: opts.allowRestricted !== false,
     });
-    const hits = bm25Search(visible, query, opts);
+    const mode = normalizeSearchMode(opts.mode || 'hybrid');
+    const hits = bm25Search(visible, query, { ...opts, mode });
     const scrub = opts.scrub !== false;
     let redactionsApplied = 0;
 
@@ -372,6 +450,7 @@ export class MemoryLake {
       return {
         score: hit.score,
         breakdown: hit.breakdown,
+        scoreBreakdown: hit.scoreBreakdown,
         matchedTerms: hit.matchedTerms,
         snippet: snippetSafe,
         chunk: safeChunk,
@@ -379,6 +458,7 @@ export class MemoryLake {
     });
 
     return {
+      mode,
       results,
       totalVisible: visible.length,
       hiddenCount,
