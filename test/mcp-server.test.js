@@ -27,7 +27,9 @@ test('MCP server supports initialize, tools/list, all 5 tools, scope denial, scr
   const toolNames = list.response.result.tools.map((t) => t.name).sort();
   assert.deepEqual(toolNames, [
     'memory_get_chunk',
+    'memory_health',
     'memory_list_sources',
+    'memory_prune_plan',
     'memory_search',
     'memory_stats',
     'memory_timeline',

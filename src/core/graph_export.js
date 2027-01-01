@@ -261,7 +261,7 @@ export function exportKnowledgeGraphSvg(lake, opts = {}) {
   lines.push(`</g>`);
 
   // Footer
-  lines.push(`<text x="${width - 32}" y="${height - 20}" text-anchor="end" font-family="ui-monospace, Consolas, monospace" font-size="10.5" fill="${palette.muted}">Memory Atlas v2.0 · Offline Privacy-Scoped Graph</text>`);
+  lines.push(`<text x="${width - 32}" y="${height - 20}" text-anchor="end" font-family="ui-monospace, Consolas, monospace" font-size="10.5" fill="${palette.muted}">Memory Atlas v3.0 · Offline Privacy-Scoped Graph</text>`);
   lines.push(`</svg>\n`);
   return lines.join('\n');
 }

@@ -15,6 +15,9 @@ import { ingestPath } from './core/ingestor.js';
 import { loadDemoLake } from './core/demo_data.js';
 import { MemoryMcpServer } from './core/mcp_server.js';
 import { exportKnowledgeGraphSvg } from './core/graph_export.js';
+import { exportMemoryReportHtml } from './core/report_export.js';
+import { analyzeMemoryHealth } from './core/detector.js';
+import { applyPolicyToText, compilePrivacyPolicy, describePrivacyPolicy, pruneLake } from './core/policy_pruner.js';
 import { createAtlasServer } from './server.js';
 import { normalizeScope } from './core/privacy.js';
 import fs from 'node:fs';
@@ -55,6 +58,11 @@ Usage:
   node src/cli.js ingest <path> [--data-dir ./data] [--scope project] [--type auto|markdown|git|code|transcript] [--git-log] [--tags a,b]
   node src/cli.js search <query> [--data-dir ./data] [--scope project] [--mode hybrid|bm25|recency] [--type ...] [--tag ...] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--limit 10] [--json]
   node src/cli.js graph  [--data-dir ./data] [--scope project] [--theme light|dark] [--out knowledge-graph.svg] [--no-tags]
+  node src/cli.js report [--data-dir ./data] [--scope project] [--theme light|dark] [--out artifacts/memory-report.html]
+  node src/cli.js analyze [--data-dir ./data] [--scope project] [--dup-threshold 0.72] [--overlap 0.22] [--json]
+  node src/cli.js prune  [--data-dir ./data] [--scope restricted] [--policy policy.json] [--min-decay 0.05] [--apply] [--json]
+  node src/cli.js policy [--policy policy.json] [--redact "text"] [--json]
+  node src/cli.js resources [--data-dir ./data] [--scope project] [--read memory://stats]
   node src/cli.js mcp    [--data-dir ./data] [--scope project] [--client cli-agent] [--allow-restricted]
   node src/cli.js serve  [--data-dir ./data] [--port 4318] [--host 127.0.0.1]
 `);
@@ -176,6 +184,109 @@ async function main() {
     } else {
       process.stdout.write(svg);
     }
+    return;
+  }
+
+  if (command === 'report') {
+    ensureDemoIfEmpty(lake);
+    const callerScope = normalizeScope(String(flags.scope || 'project'));
+    if (!callerScope) {
+      console.error(`Error: invalid scope "${flags.scope}".`);
+      process.exit(1);
+    }
+    const html = exportMemoryReportHtml(lake, {
+      callerScope,
+      allowRestricted: callerScope === 'restricted' || Boolean(flags['allow-restricted']),
+      theme: flags.theme === 'dark' ? 'dark' : 'light',
+    });
+    if (flags.out) {
+      const dest = path.resolve(String(flags.out));
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, html, 'utf8');
+      console.log(`Exported offline interactive HTML report: ${dest} (${Buffer.byteLength(html)} bytes)`);
+    } else {
+      process.stdout.write(html);
+    }
+    return;
+  }
+
+  if (command === 'analyze') {
+    ensureDemoIfEmpty(lake);
+    const callerScope = normalizeScope(String(flags.scope || 'project'));
+    if (!callerScope) {
+      console.error(`Error: invalid scope "${flags.scope}".`);
+      process.exit(1);
+    }
+    const res = analyzeMemoryHealth(lake, {
+      callerScope,
+      allowRestricted: callerScope === 'restricted' || Boolean(flags['allow-restricted']),
+      duplicateThreshold: flags['dup-threshold'] !== undefined ? Number(flags['dup-threshold']) : 0.72,
+      contradictionOverlap: flags.overlap !== undefined ? Number(flags.overlap) : 0.22,
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(res, null, 2));
+      return;
+    }
+    console.log(`Scope: ${callerScope} | Sources: ${res.summary.visibleSources} | Chunks: ${res.summary.visibleChunks} | Clusters: ${res.summary.clusters} | Duplicates: ${res.summary.duplicateGroups} groups (${res.summary.duplicatePairs} pairs) | Contradictions: ${res.summary.contradictions}`);
+    return;
+  }
+
+  if (command === 'policy') {
+    const rawPolicy = flags.policy ? JSON.parse(fs.readFileSync(path.resolve(String(flags.policy)), 'utf8')) : {};
+    const compiled = compilePrivacyPolicy(rawPolicy);
+    if (typeof flags.redact === 'string') {
+      const out = applyPolicyToText(flags.redact, compiled);
+      console.log(JSON.stringify({ ...out, warnings: compiled.warnings }, null, 2));
+      return;
+    }
+    console.log(JSON.stringify(describePrivacyPolicy(compiled), null, 2));
+    return;
+  }
+
+  if (command === 'prune') {
+    ensureDemoIfEmpty(lake);
+    const rawPolicy = flags.policy ? JSON.parse(fs.readFileSync(path.resolve(String(flags.policy)), 'utf8')) : {};
+    const compiled = compilePrivacyPolicy(rawPolicy);
+    const callerScope = flags.scope ? normalizeScope(String(flags.scope)) : null;
+    if (flags.scope && !callerScope) {
+      console.error(`Error: invalid scope "${flags.scope}".`);
+      process.exit(1);
+    }
+    const res = pruneLake(lake, {
+      callerScope,
+      allowRestricted: !callerScope || callerScope === 'restricted' || Boolean(flags['allow-restricted']),
+      policy: compiled,
+      minDecayScore: flags['min-decay'] !== undefined ? Number(flags['min-decay']) : undefined,
+      dryRun: !flags.apply,
+      force: Boolean(flags.force),
+      now: flags.now ? String(flags.now) : Date.now(),
+    });
+    console.log(JSON.stringify(res, null, 2));
+    return;
+  }
+
+  if (command === 'resources') {
+    ensureDemoIfEmpty(lake);
+    const maxScope = String(flags.scope || 'project');
+    const allowRestricted = maxScope === 'restricted' || Boolean(flags['allow-restricted']);
+    const mcp = new MemoryMcpServer({
+      lake,
+      maxScope,
+      allowRestricted,
+      clientName: 'cli-resources',
+      channel: 'cli',
+    });
+    if (typeof flags.read === 'string') {
+      const { response } = mcp.handleMessage({ jsonrpc: '2.0', id: 1, method: 'resources/read', params: { uri: flags.read } });
+      if (response.error) {
+        console.error(JSON.stringify(response.error, null, 2));
+        process.exit(1);
+      }
+      console.log(response.result.contents[0]?.text ?? '');
+      return;
+    }
+    const { response } = mcp.handleMessage({ jsonrpc: '2.0', id: 1, method: 'resources/list' });
+    console.log(JSON.stringify(response.result, null, 2));
     return;
   }
 

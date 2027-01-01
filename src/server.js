@@ -10,6 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { DEMO_TOKENS, normalizeScope, SCOPE_META, SCOPES } from './core/privacy.js';
 import { MemoryMcpServer, MCP_TOOLS } from './core/mcp_server.js';
 import { exportKnowledgeGraphSvg } from './core/graph_export.js';
+import { exportMemoryReportHtml } from './core/report_export.js';
+import { analyzeMemoryHealth } from './core/detector.js';
+import { applyPolicyToText, compilePrivacyPolicy, describePrivacyPolicy, planPrune, pruneLake } from './core/policy_pruner.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PUBLIC_DIR = path.resolve(__dirname, '../public');
@@ -100,7 +103,7 @@ export function createAtlasServer({ lake, publicDir = DEFAULT_PUBLIC_DIR } = {})
         sendJson(res, 200, {
           ok: true,
           name: 'memory-atlas',
-          version: '2.0.0',
+          version: '3.0.0',
           readOnlyMcp: true,
           sources: lake.sources.size,
           chunks: lake.chunks.size,
@@ -240,6 +243,141 @@ export function createAtlasServer({ lake, publicDir = DEFAULT_PUBLIC_DIR } = {})
         const limit = Math.min(200, Math.max(1, Number(sp.get('limit')) || 80));
         const decision = sp.get('decision') || null;
         sendJson(res, 200, { entries: lake.audit.list({ limit, decision }) });
+        return;
+      }
+
+      if (pathname === '/api/policy' && req.method === 'GET') {
+        sendJson(res, 200, describePrivacyPolicy(compilePrivacyPolicy()));
+        return;
+      }
+
+      if (pathname === '/api/policy/redact' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const policy = compilePrivacyPolicy(body.policy || {});
+        const result = applyPolicyToText(body.text || '', policy);
+        sendJson(res, 200, { ...result, warnings: policy.warnings });
+        return;
+      }
+
+      if (pathname === '/api/prune/plan' && req.method === 'GET') {
+        const callerScope = normalizeScope(sp.get('scope') || 'work');
+        if (!callerScope) {
+          sendJson(res, 403, { error: 'Invalid scope (default-deny).' });
+          return;
+        }
+        const allowRestricted = callerScope === 'restricted';
+        const minDecayScore = sp.get('minDecay') !== null ? Number(sp.get('minDecay')) : undefined;
+        const plan = planPrune(lake, {
+          callerScope,
+          allowRestricted,
+          minDecayScore,
+          now: sp.get('now') || Date.now(),
+        });
+        sendJson(res, 200, { ...plan, dryRun: true });
+        return;
+      }
+
+      if (pathname === '/api/prune' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const callerScope = normalizeScope(body.scope || 'work');
+        if (!callerScope) {
+          sendJson(res, 403, { error: 'Invalid scope (default-deny).' });
+          return;
+        }
+        const allowRestricted = callerScope === 'restricted' && Boolean(body.allowRestricted);
+        const policy = compilePrivacyPolicy(body.policy || {});
+        const result = pruneLake(lake, {
+          callerScope,
+          allowRestricted,
+          policy,
+          minDecayScore: body.minDecayScore,
+          dryRun: body.dryRun !== false,
+          force: Boolean(body.force),
+          channel: 'http',
+          client: body.client || 'http-pruner',
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (pathname === '/api/analyze' && req.method === 'GET') {
+        const callerScope = normalizeScope(sp.get('scope') || 'work');
+        if (!callerScope) {
+          sendJson(res, 403, { error: 'Invalid scope (default-deny).' });
+          return;
+        }
+        const allowRestricted = callerScope === 'restricted';
+        const dupThreshold = sp.get('dupThreshold') !== null ? Number(sp.get('dupThreshold')) : 0.72;
+        const overlap = sp.get('overlap') !== null ? Number(sp.get('overlap')) : 0.22;
+        sendJson(res, 200, analyzeMemoryHealth(lake, {
+          callerScope,
+          allowRestricted,
+          duplicateThreshold: dupThreshold,
+          contradictionOverlap: overlap,
+        }));
+        return;
+      }
+
+      if (pathname === '/api/report.html' && req.method === 'GET') {
+        const callerScope = normalizeScope(sp.get('scope') || 'work');
+        if (!callerScope) {
+          sendJson(res, 403, { error: 'Invalid scope (default-deny).' });
+          return;
+        }
+        const allowRestricted = callerScope === 'restricted';
+        const html = exportMemoryReportHtml(lake, {
+          callerScope,
+          allowRestricted,
+          theme: sp.get('theme') === 'dark' ? 'dark' : 'light',
+        });
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(html);
+        return;
+      }
+
+      if (pathname === '/api/mcp/resources' && req.method === 'GET') {
+        const callerScope = normalizeScope(sp.get('scope') || 'work');
+        if (!callerScope) {
+          sendJson(res, 403, { error: 'Invalid scope (default-deny).' });
+          return;
+        }
+        const mcp = new MemoryMcpServer({
+          lake,
+          maxScope: callerScope,
+          allowRestricted: callerScope === 'restricted',
+          clientName: 'http-resource-list',
+          channel: 'http',
+        });
+        const { response } = mcp.handleMessage({ jsonrpc: '2.0', id: 1, method: 'resources/list' });
+        sendJson(res, 200, response.result);
+        return;
+      }
+
+      if (pathname === '/api/mcp/resource' && req.method === 'GET') {
+        const callerScope = normalizeScope(sp.get('scope') || 'work');
+        if (!callerScope) {
+          sendJson(res, 403, { error: 'Invalid scope (default-deny).' });
+          return;
+        }
+        const uri = sp.get('uri') || '';
+        const mcp = new MemoryMcpServer({
+          lake,
+          maxScope: callerScope,
+          allowRestricted: callerScope === 'restricted',
+          clientName: 'http-resource-read',
+          channel: 'http',
+        });
+        const { response } = mcp.handleMessage({ jsonrpc: '2.0', id: 1, method: 'resources/read', params: { uri } });
+        if (response.error) {
+          const status = response.error.code === -32003 ? 403 : (response.error.code === -32002 ? 404 : 400);
+          sendJson(res, status, { error: response.error.message, code: response.error.code });
+          return;
+        }
+        sendJson(res, 200, response.result);
         return;
       }
 

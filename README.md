@@ -50,6 +50,12 @@ Run the test suite:
 node --test test/*.test.js
 ```
 
+## What's New in v3.0
+
+- **Privacy-Policy Redactor & TTL/Decay Pruner (`src/core/policy_pruner.js`)**: Declarative per-scope TTLs, exponential retention decay scores, evergreen/pinned tag immunity, tag-based scope promotion, blocked tags & deny terms, and custom redaction rules (malformed regex safely degrades to literal match). `prune` defaults to **dry-run**; `--apply` removes expired/decayed chunks, cleans orphaned sources, recomputes backlinks, and records an audit entry.
+- **Contradiction / Duplicate Memory Detector & Clusterer (`src/core/detector.js`)**: Strictly privacy-scoped analysis detecting **exact & near-duplicate** chunks (Union-Find canonical grouping), **contradictions** (numeric/setting mismatches, quarter/timeline conflicts, and EN/CJK policy polarity flips), and deterministic TF-IDF + tag-affinity **memory clusters** with cohesion and centroid tracking.
+- **MCP Resource Export & Zero-CDN Interactive HTML Report (`src/core/mcp_server.js`, `src/core/report_export.js`)**: Adds MCP `resources/list`, `resources/templates/list`, and `resources/read` (`memory://manifest`, `memory://stats`, `memory://timeline`, `memory://health`, `memory://policy`, `memory://graph.svg`, `memory://report.html`, `memory://source/{id}`, `memory://chunk/{id}`) plus read-only `memory_health` and `memory_prune_plan` tools. The exported `.html` report enforces strict CSP (`default-src 'none'`), zero external CDNs, XSS-safe JSON escaping, mandatory secret redaction, and Light/Dark tabs for Overview, Timeline, Knowledge Graph, and Conflicts/Duplicates.
+
 ## What's New in v2.0
 
 - **Hybrid Retrieval Ranker (`src/core/index.js`)**: Fuses normalized **Okapi BM25 + L2-normalized TF-IDF Cosine Similarity + exponential recency decay + title/tag/phrase boosts**, selectable via `--mode hybrid|bm25|recency` (CLI, HTTP `?mode=`, and MCP `memory_search`), returning explainable `scoreBreakdown` metrics while keeping all corpus statistics strictly scoped to authorized slices.
@@ -72,6 +78,23 @@ node src/cli.js search "BM25" --scope work --mode bm25 --type markdown --tag bm2
 
 # Export an offline zero-CDN SVG concept graph scoped to caller tier
 node src/cli.js graph --scope work --theme light --out artifacts/knowledge-graph.svg
+
+# Export a zero-CDN interactive HTML memory report (timeline + graph + conflicts)
+node src/cli.js report --scope project --theme light --out artifacts/memory-report.html
+
+# Detect contradictions, duplicates, and topic clusters
+node src/cli.js analyze --scope project --json
+
+# Preview (dry-run default) or apply TTL/decay pruning
+node src/cli.js prune --scope restricted --min-decay 0.05 --json
+node src/cli.js prune --scope restricted --min-decay 0.05 --apply
+
+# Inspect privacy policy or test custom redaction rules
+node src/cli.js policy --redact "Token sk-demo-0000FAKE1234567890abcdef"
+
+# List or read privacy-scoped MCP resources
+node src/cli.js resources --scope project
+node src/cli.js resources --scope project --read memory://health
 
 # Run precision/recall/MRR retrieval benchmark
 npm run bench
@@ -116,6 +139,12 @@ Point any MCP-compatible coding agent to Memory Atlas with the narrowest scope t
 | `memory_timeline` | Chronological footprint feed filtered by scope, type, and date range |
 | `memory_list_sources` | List accessible footprint sources only |
 | `memory_stats` | Scoped statistics without leaking higher-tier record counts |
+| `memory_health` | Scoped duplicate groups, contradictions, and topic clusters |
+| `memory_prune_plan` | Read-only dry-run TTL/decay pruning plan within caller scope |
+
+### Exported MCP Resources (`resources/list`, `resources/read`)
+
+`memory://manifest`, `memory://stats`, `memory://timeline`, `memory://health`, `memory://policy`, `memory://graph.svg`, `memory://report.html`, plus URI templates `memory://source/{sourceId}` and `memory://chunk/{chunkId}` (default-deny scoped and always scrubbed).
 
 ## Screenshots
 

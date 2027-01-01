@@ -24,3 +24,7 @@ jobs:
         run: |
           node src/cli.js demo --data-dir /tmp/atlas-ci --reset
           node src/cli.js search "BM25" --data-dir /tmp/atlas-ci --scope project --json | grep -q '"callerScope": "project"'
+          node src/cli.js analyze --data-dir /tmp/atlas-ci --scope project --json | grep -q '"clusters"'
+          node src/cli.js prune --data-dir /tmp/atlas-ci --scope project --json | grep -q '"dryRun": true'
+          node src/cli.js report --data-dir /tmp/atlas-ci --scope project --out /tmp/atlas-ci/report.html
+          node src/cli.js resources --data-dir /tmp/atlas-ci --scope project | grep -q 'memory://report.html'
