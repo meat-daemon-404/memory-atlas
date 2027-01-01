@@ -1,6 +1,12 @@
 # Memory Atlas
 
+[![CI](https://github.com/meat-daemon-404/memory-atlas/actions/workflows/ci.yml/badge.svg)](https://github.com/meat-daemon-404/memory-atlas/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/GitHub%20Pages-Live%20Report-5645d4)](https://meat-daemon-404.github.io/memory-atlas/)
+[![Zero Dependencies](https://img.shields.io/badge/dependencies-0-1aae39)](#quick-start)
+
 **100% local-first personal digital footprint lake & privacy-scoped read-only MCP memory.**
+
+> **Live Interactive Report (zero-CDN):** [https://meat-daemon-404.github.io/memory-atlas/](https://meat-daemon-404.github.io/memory-atlas/) · [Knowledge Graph SVG](https://meat-daemon-404.github.io/memory-atlas/knowledge-graph.svg) · [Manifest JSON](https://meat-daemon-404.github.io/memory-atlas/manifest.json)
 
 Pure Node.js 20/24 ESM + vanilla HTML/CSS/JS. **Zero external npm dependencies. Zero external CDNs. Zero cloud sync.**
 

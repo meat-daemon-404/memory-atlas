@@ -273,7 +273,7 @@ export function exportMemoryReportHtml(lake, opts = {}) {
       </div>
     </section>
     <section id="tab-health" class="panel"></section>
-    <footer>Memory Atlas v3.0.0 · Generated offline at ${escapeHtml(payload.meta.generatedAt)} · Zero external requests</footer>
+    <footer>Memory Atlas v3.0.0 · Generated offline at ${escapeHtml(payload.meta.generatedAt)} · Zero external requests · <a href="https://github.com/meat-daemon-404/memory-atlas#readme" style="color:inherit;text-decoration:underline">GitHub README</a></footer>
   </main>
 
   <script id="atlas-data" type="application/json">${safeJsonForScript(payload)}</script>
