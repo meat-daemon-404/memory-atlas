@@ -56,6 +56,11 @@ Run the test suite:
 node --test test/*.test.js
 ```
 
+## What's New in v3.1
+
+- **Incremental SHA-256 Delta Indexer (`src/core/delta_indexer.js`)**: Persistent `delta-manifest.json` tracks `(origin, size, mtimeMs, contentHash, sourceId, chunkIds)` so unchanged files skip disk reads entirely (or skip re-chunking when touched with identical SHA-256), modified files replace stale chunks cleanly, deleted files are garbage-collected (`--no-prune-deleted` to opt out), and shared content-addressed duplicates are never prematurely dropped. Exposed via `node src/cli.js ingest <path> --delta [--verify-hash] [--no-prune-deleted]` and embedded as `lastDelta` telemetry inside `artifacts/memory-report.html`.
+- **Index Throughput Benchmark (`scripts/bench-index.mjs`, `npm run bench:index`)**: Measures cold full ingest vs warm stat delta vs hash-verified delta vs 5% modified/added/deleted delta vs hybrid search latency (`200` docs / `399` chunks on Node 24: cold `59.36 ms` / `3,369 files/s`, warm stat delta `8.28 ms` / **`24,155 files/s`** / **`7.17× faster`**, 5% delta `10.88 ms`, hybrid search `7.35 ms/query`).
+
 ## What's New in v3.0
 
 - **Privacy-Policy Redactor & TTL/Decay Pruner (`src/core/policy_pruner.js`)**: Declarative per-scope TTLs, exponential retention decay scores, evergreen/pinned tag immunity, tag-based scope promotion, blocked tags & deny terms, and custom redaction rules (malformed regex safely degrades to literal match). `prune` defaults to **dry-run**; `--apply` removes expired/decayed chunks, cleans orphaned sources, recomputes backlinks, and records an audit entry.
@@ -76,6 +81,7 @@ node src/cli.js demo [--data-dir ./data] [--reset]
 
 # Ingest local files, folders, or a Git repository's commit log
 node src/cli.js ingest ./notes --scope project
+node src/cli.js ingest ./notes --scope project --delta [--verify-hash] [--no-prune-deleted]
 node src/cli.js ingest ./my-repo --git-log --git-limit 40 --scope project --tags repo
 
 # Search locally with privacy scope enforcement and selectable ranker mode
@@ -104,6 +110,9 @@ node src/cli.js resources --scope project --read memory://health
 
 # Run precision/recall/MRR retrieval benchmark
 npm run bench
+
+# Run incremental SHA-256 delta indexing benchmark
+npm run bench:index
 
 # Run the read-only stdio JSON-RPC 2.0 MCP server
 node src/cli.js mcp --scope project --client codex-cli

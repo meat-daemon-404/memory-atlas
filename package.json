@@ -1,7 +1,7 @@
 {
   "name": "memory-atlas",
-  "version": "3.0.0",
-  "description": "100% local-first personal digital footprint lake and privacy-scoped read-only MCP memory server with hybrid BM25+TF-IDF search, policy redactor, TTL pruner, contradiction/duplicate detector, MCP resource export, and zero-CDN HTML reports.",
+  "version": "3.1.0",
+  "description": "100% local-first personal digital footprint lake and privacy-scoped read-only MCP memory server with incremental SHA-256 delta indexing, hybrid BM25+TF-IDF search, policy redactor, TTL pruner, contradiction/duplicate detector, MCP resource export, and zero-CDN HTML reports.",
   "type": "module",
   "license": "MIT",
   "bin": {
@@ -15,6 +15,7 @@
     "demo": "node src/cli.js demo --reset && node src/cli.js serve",
     "mcp": "node src/cli.js mcp",
     "bench": "node scripts/bench_retrieval.mjs",
+    "bench:index": "node scripts/bench-index.mjs",
     "test": "node --test test/*.test.js"
   },
   "keywords": [

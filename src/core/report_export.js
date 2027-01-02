@@ -123,7 +123,7 @@ export function exportMemoryReportHtml(lake, opts = {}) {
 
   const payload = {
     meta: {
-      version: '3.0.0',
+      version: '3.1.0',
       title,
       scope: callerScope,
       generatedAt: new Date().toISOString(),
@@ -137,6 +137,7 @@ export function exportMemoryReportHtml(lake, opts = {}) {
       byType: stats.byType,
       byScope: stats.byScope,
       topTags: (stats.tags || []).slice(0, 12),
+      lastDelta: stats.lastDelta || null,
     },
     graph: { nodes, edges, clusters: graphRaw.clusters },
     timeline,
@@ -273,7 +274,7 @@ export function exportMemoryReportHtml(lake, opts = {}) {
       </div>
     </section>
     <section id="tab-health" class="panel"></section>
-    <footer>Memory Atlas v3.0.0 · Generated offline at ${escapeHtml(payload.meta.generatedAt)} · Zero external requests · <a href="https://github.com/meat-daemon-404/memory-atlas#readme" style="color:inherit;text-decoration:underline">GitHub README</a></footer>
+    <footer>Memory Atlas v3.1.0 · Generated offline at ${escapeHtml(payload.meta.generatedAt)} · Zero external requests · <a href="https://github.com/meat-daemon-404/memory-atlas#readme" style="color:inherit;text-decoration:underline">GitHub README</a></footer>
   </main>
 
   <script id="atlas-data" type="application/json">${safeJsonForScript(payload)}</script>
@@ -335,6 +336,9 @@ export function exportMemoryReportHtml(lake, opts = {}) {
             '<p class="tl-snippet">Ceiling scope: <span class="badge s-' + esc(DATA.meta.scope) + '">' + esc(DATA.meta.scope) + '</span> · Hidden above ceiling: <strong>' + st.hiddenSources + '</strong> source(s).</p>' +
             '<p class="tl-snippet">Policy redactions applied during export: <strong>' + DATA.meta.totalRedactionsApplied + '</strong>.</p>' +
             '<p class="tl-snippet">Prune plan (dry-run, minDecay=' + p.minDecayScore + '): keep <strong>' + p.keepCount + '</strong> / candidate <strong>' + p.pruneCount + '</strong> (TTL=' + (p.reasonCounts.TTL_EXPIRED || 0) + ', Decay=' + (p.reasonCounts.DECAY_BELOW_THRESHOLD || 0) + ', BlockedTag=' + (p.reasonCounts.BLOCKED_TAG || 0) + ').</p>' +
+            (st.lastDelta
+              ? '<p class="tl-snippet">Delta index (' + esc(st.lastDelta.mode || 'delta') + '): +' + (st.lastDelta.addedFiles || 0) + ' / ~' + (st.lastDelta.modifiedFiles || 0) + ' / -' + (st.lastDelta.deletedFiles || 0) + ' / skipped <strong>' + (st.lastDelta.skippedFiles || 0) + '</strong> (' + Math.round((st.lastDelta.skipRatio || 0) * 100) + '% skip, ' + (st.lastDelta.durationMs || 0) + 'ms).</p>'
+              : '<p class="tl-snippet">Delta index: run <code>ingest --delta</code> to record SHA-256 skip/reuse telemetry.</p>') +
           '</div>' +
         '</div>';
     }

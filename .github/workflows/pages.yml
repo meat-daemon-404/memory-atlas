@@ -37,7 +37,7 @@ jobs:
             const manifest = {
               name: "Memory Atlas",
               short_name: "MemoryAtlas",
-              version: "3.0.0",
+              version: "3.1.0",
               description: "100% local-first personal digital footprint lake & privacy-scoped read-only MCP memory server.",
               repository: "https://github.com/meat-daemon-404/memory-atlas",
               live_url: "https://meat-daemon-404.github.io/memory-atlas/",

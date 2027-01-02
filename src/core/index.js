@@ -350,6 +350,7 @@ export class MemoryLake {
     this.sources = new Map();
     this.chunks = new Map();
     this.edges = [];
+    this.lastDelta = null;
     this.updatedAt = new Date().toISOString();
 
     if (autoLoad && this.lakeFile && fs.existsSync(this.lakeFile)) {
@@ -363,6 +364,7 @@ export class MemoryLake {
     this.sources = new Map((raw.sources || []).map((s) => [s.id, s]));
     this.chunks = new Map((raw.chunks || []).map((c) => [c.id, c]));
     this.edges = Array.isArray(raw.edges) ? raw.edges : resolveLinks(Array.from(this.sources.values()));
+    this.lastDelta = raw.lastDelta || null;
     this.updatedAt = raw.updatedAt || new Date().toISOString();
     return true;
   }
@@ -376,6 +378,7 @@ export class MemoryLake {
       sources: Array.from(this.sources.values()),
       chunks: Array.from(this.chunks.values()),
       edges: this.edges,
+      lastDelta: this.lastDelta,
     };
     const tmp = `${this.lakeFile}.${process.pid}.${Date.now()}.tmp`;
     try {
@@ -397,6 +400,7 @@ export class MemoryLake {
     this.sources.clear();
     this.chunks.clear();
     this.edges = [];
+    this.lastDelta = null;
     this.updatedAt = new Date().toISOString();
     if (this.lakeFile && fs.existsSync(this.lakeFile)) {
       fs.unlinkSync(this.lakeFile);
@@ -698,6 +702,7 @@ export class MemoryLake {
       secretChunksVisible,
       redactionCountVisible,
       auditCount: this.audit.entries.length,
+      lastDelta: this.lastDelta,
       updatedAt: this.updatedAt,
     };
   }

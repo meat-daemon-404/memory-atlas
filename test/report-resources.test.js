@@ -170,7 +170,7 @@ test('MCP tools memory_health and memory_prune_plan honor read-only privacy scop
 test('HTTP v3.0 endpoints expose policy, redact, prune, analyze, report.html, and MCP resources', async () => {
   await withServer(async ({ baseUrl, lake }) => {
     const health = await fetch(`${baseUrl}/api/health`).then((r) => r.json());
-    assert.equal(health.version, '3.0.0');
+    assert.equal(health.version, '3.1.0');
 
     const policy = await fetch(`${baseUrl}/api/policy`).then((r) => r.json());
     assert.equal(policy.version, '3.0');

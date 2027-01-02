@@ -12,6 +12,7 @@
 import path from 'node:path';
 import { MemoryLake } from './core/index.js';
 import { ingestPath } from './core/ingestor.js';
+import { ingestDeltaPath } from './core/delta_indexer.js';
 import { loadDemoLake } from './core/demo_data.js';
 import { MemoryMcpServer } from './core/mcp_server.js';
 import { exportKnowledgeGraphSvg } from './core/graph_export.js';
@@ -55,7 +56,7 @@ function printHelp() {
 
 Usage:
   node src/cli.js demo   [--data-dir ./data] [--reset]
-  node src/cli.js ingest <path> [--data-dir ./data] [--scope project] [--type auto|markdown|git|code|transcript] [--git-log] [--tags a,b]
+  node src/cli.js ingest <path> [--data-dir ./data] [--scope project] [--type auto|markdown|git|code|transcript] [--git-log] [--tags a,b] [--delta] [--verify-hash] [--no-prune-deleted]
   node src/cli.js search <query> [--data-dir ./data] [--scope project] [--mode hybrid|bm25|recency] [--type ...] [--tag ...] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--limit 10] [--json]
   node src/cli.js graph  [--data-dir ./data] [--scope project] [--theme light|dark] [--out knowledge-graph.svg] [--no-tags]
   node src/cli.js report [--data-dir ./data] [--scope project] [--theme light|dark] [--out artifacts/memory-report.html]
@@ -99,6 +100,19 @@ async function main() {
     const tags = typeof flags.tags === 'string'
       ? flags.tags.split(',').map((s) => s.trim()).filter(Boolean)
       : [];
+    if (flags.delta) {
+      const deltaStats = ingestDeltaPath(lake, target, {
+        scope: flags.scope ? String(flags.scope) : null,
+        sourceType: flags.type ? String(flags.type) : 'auto',
+        gitLog: Boolean(flags['git-log']),
+        gitLimit: flags['git-limit'] ? Number(flags['git-limit']) : 30,
+        tags,
+        verifyHash: Boolean(flags['verify-hash']),
+        pruneDeleted: !flags['no-prune-deleted'],
+      });
+      console.log(JSON.stringify({ ok: true, dataDir, ...deltaStats }, null, 2));
+      return;
+    }
     const { sources, chunks } = ingestPath(target, {
       scope: flags.scope ? String(flags.scope) : null,
       sourceType: flags.type ? String(flags.type) : 'auto',

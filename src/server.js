@@ -103,7 +103,7 @@ export function createAtlasServer({ lake, publicDir = DEFAULT_PUBLIC_DIR } = {})
         sendJson(res, 200, {
           ok: true,
           name: 'memory-atlas',
-          version: '3.0.0',
+          version: '3.1.0',
           readOnlyMcp: true,
           sources: lake.sources.size,
           chunks: lake.chunks.size,
