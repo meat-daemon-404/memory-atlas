@@ -6,7 +6,7 @@
 
 **100% local-first personal digital footprint lake & privacy-scoped read-only MCP memory.**
 
-> **Live Interactive Report (zero-CDN):** [https://meat-daemon-404.github.io/memory-atlas/](https://meat-daemon-404.github.io/memory-atlas/) · [Knowledge Graph SVG](https://meat-daemon-404.github.io/memory-atlas/knowledge-graph.svg) · [Manifest JSON](https://meat-daemon-404.github.io/memory-atlas/manifest.json)
+> **Live Interactive Report (zero-CDN):** [https://meat-daemon-404.github.io/memory-atlas/](https://meat-daemon-404.github.io/memory-atlas/) · [Knowledge Graph SVG](https://meat-daemon-404.github.io/memory-atlas/knowledge-graph.svg) · [Chunks JSONL](https://meat-daemon-404.github.io/memory-atlas/chunks.jsonl) · [Vault MOC](https://meat-daemon-404.github.io/memory-atlas/vault-index.md) · [Manifest JSON](https://meat-daemon-404.github.io/memory-atlas/manifest.json)
 
 Pure Node.js 20/24 ESM + vanilla HTML/CSS/JS. **Zero external npm dependencies. Zero external CDNs. Zero cloud sync.**
 
@@ -56,6 +56,11 @@ Run the test suite:
 node --test test/*.test.js
 ```
 
+## What's New in v3.2
+
+- **Markdown / Obsidian Vault Exporter (`src/core/vault_export.js`)**: Exports privacy-scoped `.md` notes grouped by cluster with YAML frontmatter, scoped Obsidian `[[wikilinks|Title]]` (never revealing higher-scope titles), mandatory secret/PII scrubbing, atomic temp-rename writes, traversal-safe path enforcement, and a root `_Index.md` Map of Content (`export-vault --scope project --out ./vault-export [--dry-run] [--no-index]` and `GET /api/export/vault`).
+- **Embedding-Ready JSONL Chunk Exporter (`src/core/vault_export.js`)**: Emits deterministic scrubbed JSONL chunk records with `embeddingText`, `tokenEstimate` (Latin + CJK heuristic), `outlinkSourceIds` (strictly scoped), `citation`, and `redactionsApplied` filters (`--type`, `--tag`, `--since`, `--until`, `--min-chars`), wired via `export-chunks --scope work --out artifacts/chunks.jsonl` and `GET /api/export/chunks.jsonl`.
+
 ## What's New in v3.1
 
 - **Incremental SHA-256 Delta Indexer (`src/core/delta_indexer.js`)**: Persistent `delta-manifest.json` tracks `(origin, size, mtimeMs, contentHash, sourceId, chunkIds)` so unchanged files skip disk reads entirely (or skip re-chunking when touched with identical SHA-256), modified files replace stale chunks cleanly, deleted files are garbage-collected (`--no-prune-deleted` to opt out), and shared content-addressed duplicates are never prematurely dropped. Exposed via `node src/cli.js ingest <path> --delta [--verify-hash] [--no-prune-deleted]` and embedded as `lastDelta` telemetry inside `artifacts/memory-report.html`.
@@ -93,6 +98,12 @@ node src/cli.js graph --scope work --theme light --out artifacts/knowledge-graph
 
 # Export a zero-CDN interactive HTML memory report (timeline + graph + conflicts)
 node src/cli.js report --scope project --theme light --out artifacts/memory-report.html
+
+# Export a privacy-scoped Obsidian/Markdown vault (frontmatter + [[wikilinks]] + _Index.md)
+node src/cli.js export-vault --scope project --out ./vault-export [--dry-run] [--no-index]
+
+# Export embedding-ready scrubbed JSONL chunks
+node src/cli.js export-chunks --scope work --out artifacts/chunks.jsonl
 
 # Detect contradictions, duplicates, and topic clusters
 node src/cli.js analyze --scope project --json

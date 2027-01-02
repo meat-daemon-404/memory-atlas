@@ -252,7 +252,7 @@ test('exportMemoryReportHtml embeds lastDelta telemetry in overview card when av
     { filename: 'delta-check.md', scope: 'project', text: '# Delta Check\nTelemetry test.' },
   ]);
   const html = exportMemoryReportHtml(lake, { callerScope: 'project' });
-  assert.match(html, /"version":"3\.1\.0"/);
+  assert.match(html, /"version":"3\.2\.0"/);
   assert.match(html, /"lastDelta":/);
   assert.match(html, /Delta index \(/);
 });

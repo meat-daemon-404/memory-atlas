@@ -28,4 +28,6 @@ jobs:
           node src/cli.js prune --data-dir /tmp/atlas-ci --scope project --json | grep -q '"dryRun": true'
           node src/cli.js report --data-dir /tmp/atlas-ci --scope project --out /tmp/atlas-ci/report.html
           node src/cli.js resources --data-dir /tmp/atlas-ci --scope project | grep -q 'memory://report.html'
+          node src/cli.js export-vault --data-dir /tmp/atlas-ci --scope project --out /tmp/atlas-ci/vault | grep -q '"noteCount":'
+          node src/cli.js export-chunks --data-dir /tmp/atlas-ci --scope project --out /tmp/atlas-ci/chunks.jsonl | grep -q '"count":'
           node scripts/bench-index.mjs --docs 40 --json | grep -q '"skipRatio": 1'

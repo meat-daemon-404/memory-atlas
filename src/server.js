@@ -11,6 +11,7 @@ import { DEMO_TOKENS, normalizeScope, SCOPE_META, SCOPES } from './core/privacy.
 import { MemoryMcpServer, MCP_TOOLS } from './core/mcp_server.js';
 import { exportKnowledgeGraphSvg } from './core/graph_export.js';
 import { exportMemoryReportHtml } from './core/report_export.js';
+import { exportEmbeddingChunksJsonl, exportObsidianVault } from './core/vault_export.js';
 import { analyzeMemoryHealth } from './core/detector.js';
 import { applyPolicyToText, compilePrivacyPolicy, describePrivacyPolicy, planPrune, pruneLake } from './core/policy_pruner.js';
 
@@ -103,7 +104,7 @@ export function createAtlasServer({ lake, publicDir = DEFAULT_PUBLIC_DIR } = {})
         sendJson(res, 200, {
           ok: true,
           name: 'memory-atlas',
-          version: '3.1.0',
+          version: '3.2.0',
           readOnlyMcp: true,
           sources: lake.sources.size,
           chunks: lake.chunks.size,
@@ -336,6 +337,48 @@ export function createAtlasServer({ lake, publicDir = DEFAULT_PUBLIC_DIR } = {})
           'X-Content-Type-Options': 'nosniff',
         });
         res.end(html);
+        return;
+      }
+
+      if (pathname === '/api/export/chunks.jsonl' && req.method === 'GET') {
+        const callerScope = normalizeScope(sp.get('scope') || 'work');
+        if (!callerScope) {
+          sendJson(res, 403, { error: 'Invalid scope (default-deny).' });
+          return;
+        }
+        const allowRestricted = callerScope === 'restricted';
+        const exp = exportEmbeddingChunksJsonl(lake, {
+          callerScope,
+          allowRestricted,
+          sourceType: sp.get('type') || null,
+          tag: sp.get('tag') || null,
+          since: sp.get('since') || null,
+          until: sp.get('until') || null,
+        });
+        res.writeHead(200, {
+          'Content-Type': 'application/x-ndjson; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(exp.jsonl);
+        return;
+      }
+
+      if (pathname === '/api/export/vault' && req.method === 'GET') {
+        const callerScope = normalizeScope(sp.get('scope') || 'work');
+        if (!callerScope) {
+          sendJson(res, 403, { error: 'Invalid scope (default-deny).' });
+          return;
+        }
+        const allowRestricted = callerScope === 'restricted';
+        const exp = exportObsidianVault(lake, {
+          callerScope,
+          allowRestricted,
+          dryRun: true,
+          includeIndex: sp.get('index') !== '0',
+          includeContent: sp.get('content') === '1',
+        });
+        sendJson(res, 200, exp);
         return;
       }
 

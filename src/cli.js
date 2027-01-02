@@ -17,6 +17,7 @@ import { loadDemoLake } from './core/demo_data.js';
 import { MemoryMcpServer } from './core/mcp_server.js';
 import { exportKnowledgeGraphSvg } from './core/graph_export.js';
 import { exportMemoryReportHtml } from './core/report_export.js';
+import { exportEmbeddingChunksJsonl, exportObsidianVault } from './core/vault_export.js';
 import { analyzeMemoryHealth } from './core/detector.js';
 import { applyPolicyToText, compilePrivacyPolicy, describePrivacyPolicy, pruneLake } from './core/policy_pruner.js';
 import { createAtlasServer } from './server.js';
@@ -60,6 +61,8 @@ Usage:
   node src/cli.js search <query> [--data-dir ./data] [--scope project] [--mode hybrid|bm25|recency] [--type ...] [--tag ...] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--limit 10] [--json]
   node src/cli.js graph  [--data-dir ./data] [--scope project] [--theme light|dark] [--out knowledge-graph.svg] [--no-tags]
   node src/cli.js report [--data-dir ./data] [--scope project] [--theme light|dark] [--out artifacts/memory-report.html]
+  node src/cli.js export-vault [--data-dir ./data] [--scope project] --out ./vault-export [--dry-run] [--no-index]
+  node src/cli.js export-chunks [--data-dir ./data] [--scope project] [--type ...] [--tag ...] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--out artifacts/chunks.jsonl]
   node src/cli.js analyze [--data-dir ./data] [--scope project] [--dup-threshold 0.72] [--overlap 0.22] [--json]
   node src/cli.js prune  [--data-dir ./data] [--scope restricted] [--policy policy.json] [--min-decay 0.05] [--apply] [--json]
   node src/cli.js policy [--policy policy.json] [--redact "text"] [--json]
@@ -220,6 +223,68 @@ async function main() {
       console.log(`Exported offline interactive HTML report: ${dest} (${Buffer.byteLength(html)} bytes)`);
     } else {
       process.stdout.write(html);
+    }
+    return;
+  }
+
+  if (command === 'export-vault') {
+    ensureDemoIfEmpty(lake);
+    const callerScope = normalizeScope(String(flags.scope || 'project'));
+    if (!callerScope) {
+      console.error(`Error: invalid scope "${flags.scope}".`);
+      process.exit(1);
+    }
+    const rawPolicy = flags.policy ? JSON.parse(fs.readFileSync(path.resolve(String(flags.policy)), 'utf8')) : {};
+    const dryRun = Boolean(flags['dry-run']);
+    if (!flags.out && !dryRun) {
+      console.error('Error: export-vault requires --out <dir> (or pass --dry-run).');
+      process.exit(1);
+    }
+    const res = exportObsidianVault(lake, {
+      callerScope,
+      allowRestricted: callerScope === 'restricted' || Boolean(flags['allow-restricted']),
+      policy: rawPolicy,
+      outDir: flags.out ? String(flags.out) : null,
+      dryRun,
+      includeIndex: !flags['no-index'],
+      includeContent: false,
+    });
+    console.log(JSON.stringify(res, null, 2));
+    return;
+  }
+
+  if (command === 'export-chunks') {
+    ensureDemoIfEmpty(lake);
+    const callerScope = normalizeScope(String(flags.scope || 'project'));
+    if (!callerScope) {
+      console.error(`Error: invalid scope "${flags.scope}".`);
+      process.exit(1);
+    }
+    const rawPolicy = flags.policy ? JSON.parse(fs.readFileSync(path.resolve(String(flags.policy)), 'utf8')) : {};
+    const res = exportEmbeddingChunksJsonl(lake, {
+      callerScope,
+      allowRestricted: callerScope === 'restricted' || Boolean(flags['allow-restricted']),
+      policy: rawPolicy,
+      sourceType: flags.type ? String(flags.type) : null,
+      tag: flags.tag ? String(flags.tag) : null,
+      since: flags.since ? String(flags.since) : null,
+      until: flags.until ? String(flags.until) : null,
+      minChars: flags['min-chars'] ? Number(flags['min-chars']) : 0,
+      outPath: flags.out ? String(flags.out) : null,
+    });
+    if (flags.out) {
+      console.log(JSON.stringify({
+        ok: true,
+        callerScope: res.callerScope,
+        count: res.count,
+        hiddenChunks: res.hiddenChunks,
+        totalTokens: res.totalTokens,
+        totalRedactions: res.totalRedactions,
+        bytes: res.bytes,
+        outPath: res.outPath,
+      }, null, 2));
+    } else {
+      process.stdout.write(res.jsonl);
     }
     return;
   }

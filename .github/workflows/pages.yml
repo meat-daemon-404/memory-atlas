@@ -32,19 +32,24 @@ jobs:
           node src/cli.js report --data-dir /tmp/atlas-pages --scope work --theme light --out _site/index.html
           node src/cli.js graph --data-dir /tmp/atlas-pages --scope work --theme light --out _site/knowledge-graph.svg
           node src/cli.js graph --data-dir /tmp/atlas-pages --scope work --theme dark --out _site/knowledge-graph-dark.svg
+          node src/cli.js export-chunks --data-dir /tmp/atlas-pages --scope work --out _site/chunks.jsonl
+          node src/cli.js export-vault --data-dir /tmp/atlas-pages --scope work --out /tmp/atlas-vault
+          cp /tmp/atlas-vault/_Index.md _site/vault-index.md
           node -e '
             const fs = require("fs");
             const manifest = {
               name: "Memory Atlas",
               short_name: "MemoryAtlas",
-              version: "3.1.0",
+              version: "3.2.0",
               description: "100% local-first personal digital footprint lake & privacy-scoped read-only MCP memory server.",
               repository: "https://github.com/meat-daemon-404/memory-atlas",
               live_url: "https://meat-daemon-404.github.io/memory-atlas/",
               artifacts: [
                 { path: "index.html", type: "text/html", desc: "Zero-CDN Interactive Memory Report (work scope)" },
                 { path: "knowledge-graph.svg", type: "image/svg+xml", desc: "Offline SVG Knowledge Graph (light)" },
-                { path: "knowledge-graph-dark.svg", type: "image/svg+xml", desc: "Offline SVG Knowledge Graph (dark)" }
+                { path: "knowledge-graph-dark.svg", type: "image/svg+xml", desc: "Offline SVG Knowledge Graph (dark)" },
+                { path: "chunks.jsonl", type: "application/x-ndjson", desc: "Embedding-ready scrubbed JSONL chunks (work scope)" },
+                { path: "vault-index.md", type: "text/markdown", desc: "Obsidian Vault Map of Content (_Index.md, work scope)" }
               ],
               zeroExternalCdns: true
             };

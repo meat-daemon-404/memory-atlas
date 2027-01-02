@@ -123,7 +123,7 @@ export function exportMemoryReportHtml(lake, opts = {}) {
 
   const payload = {
     meta: {
-      version: '3.1.0',
+      version: '3.2.0',
       title,
       scope: callerScope,
       generatedAt: new Date().toISOString(),
@@ -274,7 +274,7 @@ export function exportMemoryReportHtml(lake, opts = {}) {
       </div>
     </section>
     <section id="tab-health" class="panel"></section>
-    <footer>Memory Atlas v3.1.0 · Generated offline at ${escapeHtml(payload.meta.generatedAt)} · Zero external requests · <a href="https://github.com/meat-daemon-404/memory-atlas#readme" style="color:inherit;text-decoration:underline">GitHub README</a></footer>
+    <footer>Memory Atlas v3.2.0 · Generated offline at ${escapeHtml(payload.meta.generatedAt)} · Zero external requests · <a href="./chunks.jsonl" style="color:inherit;text-decoration:underline">Chunks JSONL</a> · <a href="./vault-index.md" style="color:inherit;text-decoration:underline">Vault MOC</a> · <a href="./knowledge-graph.svg" style="color:inherit;text-decoration:underline">Graph SVG</a> · <a href="https://github.com/meat-daemon-404/memory-atlas#readme" style="color:inherit;text-decoration:underline">GitHub README</a></footer>
   </main>
 
   <script id="atlas-data" type="application/json">${safeJsonForScript(payload)}</script>

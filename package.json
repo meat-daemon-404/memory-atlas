@@ -1,7 +1,7 @@
 {
   "name": "memory-atlas",
-  "version": "3.1.0",
-  "description": "100% local-first personal digital footprint lake and privacy-scoped read-only MCP memory server with incremental SHA-256 delta indexing, hybrid BM25+TF-IDF search, policy redactor, TTL pruner, contradiction/duplicate detector, MCP resource export, and zero-CDN HTML reports.",
+  "version": "3.2.0",
+  "description": "100% local-first personal digital footprint lake and privacy-scoped read-only MCP memory server with Obsidian vault & embedding JSONL exporters, incremental SHA-256 delta indexing, hybrid BM25+TF-IDF search, policy redactor, TTL pruner, contradiction/duplicate detector, MCP resource export, and zero-CDN HTML reports.",
   "type": "module",
   "license": "MIT",
   "bin": {
